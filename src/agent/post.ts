@@ -1,5 +1,5 @@
 import { primeira, utcDe } from "../db";
-import { q } from "../v2/banco";
+import { q, transacao } from "../v2/banco";
 import type { ArtVariant, Brief } from "../domain/art/pipeline";
 
 /**
@@ -326,7 +326,24 @@ export async function gravarPost(post: EtapaPost): Promise<void> {
       break;
   }
 
-  await q`UPDATE posts SET formato = ${formato}, headline = ${headline && JSON.stringify(headline)}, arts = ${artes && JSON.stringify(artes)},
-    chosen = ${chosen}, story_path = ${storyPath}, legenda = ${legenda}, status = ${STATUS[post.etapa]}
-    WHERE id = ${post.postId}`;
+  await transacao(async () => {
+    const atual = await primeira(q<{ arts: string | null; descartadas: string | null }>`SELECT arts, descartadas FROM posts WHERE id = ${post.postId} FOR UPDATE`);
+    const descartadas = descartar(lerArtes(atual?.descartadas), lerArtes(atual?.arts), artes ?? []);
+    await q`UPDATE posts SET formato = ${formato}, headline = ${headline && JSON.stringify(headline)}, arts = ${artes && JSON.stringify(artes)},
+      chosen = ${chosen}, story_path = ${storyPath}, legenda = ${legenda}, status = ${STATUS[post.etapa]}, descartadas = ${JSON.stringify(descartadas)}
+      WHERE id = ${post.postId}`;
+  });
+}
+
+const lerArtes = (coluna: string | null | undefined): Arte[] => (coluna ? JSON.parse(coluna) : []);
+
+/**
+ * Toda arte que sai das opções do post vai para as descartadas: gerar de novo, trocar o headline ou usar uma foto real
+ * tiram as variações de `arts`, e a Biblioteca ainda as mostra. Uma arte que volta às opções sai das descartadas.
+ */
+export function descartar(descartadas: readonly Arte[], antes: readonly Arte[], depois: readonly Arte[]): Arte[] {
+  const ficam = new Set(depois.map((a) => a.path));
+  const restantes = descartadas.filter((a) => !ficam.has(a.path));
+  const jaDescartadas = new Set(restantes.map((a) => a.path));
+  return [...restantes, ...antes.filter((a) => !ficam.has(a.path) && !jaDescartadas.has(a.path))];
 }

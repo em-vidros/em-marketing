@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { pecasDoUsuario } from "../db";
 import type { Brief } from "../domain/art/pipeline";
 import {
   abrirConversa,
@@ -138,6 +139,32 @@ describe("persistência por conversa", () => {
       await gravarPost(p);
       expect(await postDaConversa("t-persist")).toEqual(p);
     }
+  });
+
+  // Pega a rodada que sumia do banco ao gerar de novo, e a pasta errada para a escolhida que foi trocada.
+  test("gerar de novo leva a rodada anterior para Descartadas, e a escolhida atual fica em Selecionadas", async () => {
+    await abrirConversa("t-pastas", "post");
+    const inicio = await criarPost("t-pastas", brief, "feed");
+    let p = inicio;
+    for (const e of [
+      { tipo: "headline", headline },
+      { tipo: "artes", artes: [arte(1), arte(2), arte(3)] },
+      { tipo: "escolha", variante: 2 },
+      { tipo: "artes", artes: [arte(4), arte(5), arte(6)] },
+      { tipo: "escolha", variante: 5 },
+    ] satisfies Evento[]) {
+      p = rodar(p, e);
+      await gravarPost(p);
+    }
+    const peca = (await pecasDoUsuario("ninguem")).find((x) => x.id === inicio.postId)!;
+    expect(peca.selecionada).toMatchObject({ variante: 5, anterior: false });
+    expect(peca.descartadas.map(({ variante, anterior }) => ({ variante, anterior }))).toEqual([
+      { variante: 4, anterior: false },
+      { variante: 6, anterior: false },
+      { variante: 1, anterior: true },
+      { variante: 2, anterior: true },
+      { variante: 3, anterior: true },
+    ]);
   });
 
   test("conversas diferentes têm posts diferentes", async () => {

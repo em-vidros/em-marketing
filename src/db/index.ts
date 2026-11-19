@@ -26,6 +26,8 @@ export async function criarTabelas(): Promise<void> {
       status text DEFAULT 'draft',    -- draft|generated|chosen|scheduled|published|failed
       created_at text DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')
     )`;
+    // JSON [{variant, style, path, problemas}]: as artes que saíram de `arts` (agent/post.ts, descartar).
+    await q`ALTER TABLE posts ADD COLUMN IF NOT EXISTS descartadas text`;
 
     // Uma conversa com um bot. post_id é o post em andamento dela (agent/post.ts).
     // user_id é o dono (tabela user do better-auth); NULL nas conversas do script de
@@ -236,6 +238,31 @@ function artesDo({ arts, chosen }: ColunasDoPost): Promise<string[]> {
 
 export const capaDo = async (p: ColunasDoPost): Promise<string | null> => (await artesDo(p))[0] ?? null;
 
+/** Uma imagem numa pasta da Biblioteca. `anterior` marca a variação de uma rodada que já saiu do post. */
+export interface ImagemDaPasta {
+  url: string;
+  variante: number;
+  anterior: boolean;
+}
+
+/**
+ * A escolhida vai para Selecionadas; as outras opções e as que saíram do post, para Descartadas.
+ * Sem escolha, as opções ainda estão em aberto e só as rodadas anteriores são descartadas.
+ */
+async function pastasDo({ arts, chosen, descartadas }: ColunasDoPost & { descartadas: string | null }) {
+  const opcoes = (arts ? JSON.parse(arts) : []) as { variant: number; path: string }[];
+  const saidas = (descartadas ? JSON.parse(descartadas) : []) as { variant: number; path: string }[];
+  const imagem = async (a: { variant: number; path: string }, anterior: boolean): Promise<ImagemDaPasta> => ({ url: await urlDaMidia(a.path), variante: a.variant, anterior });
+  const escolhida = opcoes.find((a) => a.variant === chosen);
+  return {
+    selecionada: escolhida ? await imagem(escolhida, false) : null,
+    descartadas: [
+      ...(await emOrdem(escolhida ? opcoes.filter((a) => a !== escolhida) : [], (a) => imagem(a, false))),
+      ...(await emOrdem(saidas, (a) => imagem(a, true))),
+    ],
+  };
+}
+
 /** posts.headline guarda o JSON {headline, apoio} que agent/post.ts grava; a tela mostra só o texto.
  * Linhas do pipeline antigo guardam o texto puro, e uma linha dessas não pode derrubar a lista inteira. */
 export function headlineDo(coluna: string | null): string | null {
@@ -267,6 +294,8 @@ export interface Peca {
   status: StatusPost;
   criadaEm: string;
   artes: string[];
+  selecionada: ImagemDaPasta | null;
+  descartadas: ImagemDaPasta[];
   conversaId: string | null;
 }
 
@@ -282,8 +311,9 @@ export async function pecasDoUsuario(userId: string): Promise<Peca[]> {
       status: StatusPost;
       created_at: string;
       conversa_id: string | null;
+      descartadas: string | null;
     }
-  >`SELECT p.id, p.headline, p.legenda, p.brief, p.pilar, p.formato, p.status, p.created_at, p.arts, p.chosen,
+  >`SELECT p.id, p.headline, p.legenda, p.brief, p.pilar, p.formato, p.status, p.created_at, p.arts, p.chosen, p.descartadas,
       (SELECT c.id FROM conversas c WHERE c.post_id = p.id AND c.user_id = ${userId} AND c.apagada_em IS NULL ORDER BY c.updated_at DESC LIMIT 1) AS conversa_id
     FROM posts p ORDER BY p.created_at DESC, p.id DESC`;
   return emOrdem(linhas, async (r) => ({
@@ -296,6 +326,7 @@ export async function pecasDoUsuario(userId: string): Promise<Peca[]> {
     status: r.status ?? "draft",
     criadaEm: isoDoUtc(r.created_at),
     artes: await artesDo(r),
+    ...(await pastasDo(r)),
     conversaId: r.conversa_id,
   }));
 }

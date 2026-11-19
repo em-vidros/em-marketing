@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
-import type { Peca, Pilar, StatusPost } from "../../db";
+import type { ImagemDaPasta, Peca, Pilar, StatusPost } from "../../db";
 import { useApi } from "../api";
 import { BotaoMenu } from "../componentes/BotaoMenu";
 import { Capa } from "../componentes/Capa";
@@ -77,6 +77,26 @@ function filtrar(pecas: readonly Peca[], busca: string, pilar: Pilar | null, sta
 
 const detalheDa = (p: Peca) => [p.pilar, p.formato && FORMATO[p.formato]].filter(Boolean).join(" · ");
 
+type Pasta = "pecas" | "selecionadas" | "descartadas";
+
+type ItemDaPasta = { peca: Peca; imagem: ImagemDaPasta };
+
+/** As imagens de cada pasta, a partir das peças que passaram pelos filtros. */
+const PASTAS = {
+  selecionadas: {
+    rotulo: "Selecionadas",
+    explicacao: "A arte escolhida de cada post.",
+    vazia: "Nenhuma arte escolhida ainda. Quando você escolhe uma variação na conversa, ela vem para cá.",
+    itens: (pecas: readonly Peca[]): ItemDaPasta[] => pecas.flatMap((peca) => (peca.selecionada ? [{ peca, imagem: peca.selecionada }] : [])),
+  },
+  descartadas: {
+    rotulo: "Descartadas",
+    explicacao: "As variações que não foram escolhidas e as de rodadas geradas de novo.",
+    vazia: "Nenhuma arte descartada. As variações que você não escolher vêm para cá.",
+    itens: (pecas: readonly Peca[]): ItemDaPasta[] => pecas.flatMap((peca) => peca.descartadas.map((imagem) => ({ peca, imagem }))),
+  },
+} as const;
+
 export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
   useEffect(() => {
     document.title = "Biblioteca · EM Marketing";
@@ -87,10 +107,17 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
   const [pilar, setPilar] = useState<Pilar | null>(null);
   const [status, setStatus] = useState<StatusPost | null>(null);
   const [aberta, setAberta] = useState<number | null>(null);
+  const [pasta, setPasta] = useState<Pasta>("pecas");
   const origem = useRef<HTMLElement | null>(null);
 
   const pecas = carga.estado === "pronto" ? carga.dados : [];
   const visiveis = filtrar(pecas, useDeferredValue(busca), pilar, status);
+  const itens = pasta === "pecas" ? [] : PASTAS[pasta].itens(visiveis);
+  const abas = [
+    { valor: "pecas", rotulo: "Peças", contagem: visiveis.length },
+    { valor: "selecionadas", rotulo: PASTAS.selecionadas.rotulo, contagem: PASTAS.selecionadas.itens(visiveis).length },
+    { valor: "descartadas", rotulo: PASTAS.descartadas.rotulo, contagem: PASTAS.descartadas.itens(visiveis).length },
+  ] as const;
   const selecionada = pecas.find((p) => p.id === aberta) ?? null;
   const statusPresentes = (Object.keys(STATUS_POST) as StatusPost[]).filter((s) => pecas.some((p) => p.status === s));
   const filtrando = !!busca.trim() || !!pilar || !!status;
@@ -128,12 +155,15 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
               autoComplete="off"
               className="order-last w-full min-w-0 rounded-full border border-borda-campo bg-superficie px-4 py-2 text-base sm:order-none sm:w-[280px] sm:text-sm"
             />
-            <Segmentado tipo="alternar" rotulo="Visualização" opcoes={VISTAS} valor={vista} aoMudar={setVista} />
+            {pasta === "pecas" && <Segmentado tipo="alternar" rotulo="Visualização" opcoes={VISTAS} valor={vista} aoMudar={setVista} />}
           </header>
 
           <Referencias />
 
-          <h2 className="-mb-2 border-t border-linha pt-6 text-[15px] font-semibold">Peças</h2>
+          <div className="-mb-2 flex flex-col items-start gap-2 border-t border-linha pt-6">
+            <Segmentado tipo="abas" rotulo="Pasta" opcoes={abas} valor={pasta} aoMudar={setPasta} idDoPainel="painel-da-pasta" />
+            {pasta !== "pecas" && <p className="text-[13px] text-tinta-3">{PASTAS[pasta].explicacao}</p>}
+          </div>
 
           <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             <div role="group" aria-label="Pilar" className="flex flex-none gap-1.5 sm:flex-wrap">
@@ -167,16 +197,23 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
           </div>
 
           <p role="status" className="sr-only">
-            {carga.estado === "pronto" && filtrando ? `${visiveis.length} ${visiveis.length === 1 ? "peça" : "peças"}` : ""}
+            {carga.estado !== "pronto" || !filtrando
+              ? ""
+              : pasta === "pecas"
+                ? `${visiveis.length} ${visiveis.length === 1 ? "peça" : "peças"}`
+                : `${itens.length} ${itens.length === 1 ? "imagem" : "imagens"}`}
           </p>
 
+          <div id="painel-da-pasta" role="tabpanel" aria-label={pasta === "pecas" ? "Peças" : PASTAS[pasta].rotulo}>
           {carga.estado === "carregando" ? (
             <p className="text-tinta-3">Carregando…</p>
           ) : carga.estado === "erro" ? (
             <Falha texto="Não deu para carregar as peças." erro={carga.erro} tentar={tentar} />
           ) : pecas.length === 0 ? (
             <p className="py-8 text-tinta-3">Nenhuma peça ainda. Cada post que o Post gerar fica guardado aqui, com as artes e a legenda.</p>
-          ) : visiveis.length === 0 ? (
+          ) : pasta !== "pecas" && itens.length === 0 && !filtrando ? (
+            <p className="py-8 text-tinta-3">{PASTAS[pasta].vazia}</p>
+          ) : (pasta === "pecas" ? visiveis.length : itens.length) === 0 ? (
             <div className="flex flex-col items-start gap-3 py-8">
               <p className="text-tinta-3">Nenhuma peça com esses filtros.</p>
               <button
@@ -187,6 +224,8 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
                 Limpar filtros
               </button>
             </div>
+          ) : pasta !== "pecas" ? (
+            <ImagensDaPasta itens={itens} aberta={aberta} abrir={abrir} />
           ) : vista === "grade" ? (
             <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(min(160px,40vw),1fr))] gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
               {visiveis.map((p) => (
@@ -235,12 +274,43 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
               ))}
             </ul>
           )}
+          </div>
         </div>
       </main>
       <PainelLateral aberto={!!selecionada} rotulo="Peça" fechar={fechar} className="flex flex-col">
         {selecionada && <Detalhe peca={selecionada} fechar={fechar} />}
       </PainelLateral>
     </div>
+  );
+}
+
+/** A grade de uma pasta: cada imagem abre o post dela no painel lateral. */
+function ImagensDaPasta({ itens, aberta, abrir }: { itens: readonly ItemDaPasta[]; aberta: number | null; abrir: (id: number, de: HTMLElement) => void }) {
+  return (
+    <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(min(160px,40vw),1fr))] gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+      {itens.map(({ peca: p, imagem }) => (
+        <li key={imagem.url} className="min-w-0">
+          <button
+            type="button"
+            aria-expanded={p.id === aberta}
+            onClick={(e) => abrir(p.id, e.currentTarget)}
+            className="pressiona-leve group flex w-full cursor-pointer flex-col gap-2 text-left"
+          >
+            <Capa
+              url={imagem.url}
+              headline={p.headline}
+              className="w-full rounded-cartao transition-shadow duration-150 group-aria-expanded:shadow-[0_0_0_2px_var(--color-tinta)]"
+            />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-[13px] font-medium">{p.headline ?? "Peça sem headline"}</span>
+              <span className="truncate text-xs text-tinta-3">
+                {[imagem.anterior ? "Rodada anterior" : `Variação ${imagem.variante}`, p.pilar].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

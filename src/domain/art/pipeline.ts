@@ -154,7 +154,8 @@ export async function generate3Arts(opts: {
       });
       const jpeg = await aplicarLogo(gerada, opts.formato, cantoDa(styleId));
       const estilo = opts.direcao ? `${styleId}+pedido` : styleId;
-      const path = await gravarArquivo("arts", `post${opts.postId}-${opts.formato}-v${i + 1}-${styleId}.jpg`, jpeg, "image/jpeg");
+      // A semente no nome impede que gerar de novo sobrescreva no disco a rodada anterior, que continua nas Descartadas.
+      const path = await gravarArquivo("arts", `post${opts.postId}-${opts.formato}-${semente}-v${i + 1}-${styleId}.jpg`, jpeg, "image/jpeg");
       const problemas = await validarArte(jpeg, opts.formato, { paleta: !STYLES_COM_CENA.has(styleId) && !opts.direcao });
       return { variant: i + 1, style: estilo, path, problemas };
     }),
