@@ -24,6 +24,8 @@ export const LIMITES = {
   largura: { texto: [20, 4000], logo: [40, 1080], imagem: [20, 4000], forma: [1, 4000] },
   altura: [1, 4000],
   caracteres: 400,
+  /** Até um numeral de destaque, como o "5x" que ocupa a arte inteira. */
+  tamanho: [12, 1000],
 } as const;
 
 /**
@@ -47,7 +49,7 @@ const Texto = z.object({
   texto: z.string().min(1, "O texto não pode ficar vazio.").max(LIMITES.caracteres),
   fonte: z.string().max(60).regex(NOME_DE_FAMILIA, "Nome de fonte inválido."),
   peso: z.literal(PESOS, "O peso vai de 100 a 900, de 100 em 100."),
-  tamanho: z.number().int().min(12).max(400),
+  tamanho: z.number().int().min(LIMITES.tamanho[0]).max(LIMITES.tamanho[1]),
   entrelinha: z.number().min(0.8).max(2.5),
   cor,
   alinhamento: z.enum(["esquerda", "centro", "direita"]),

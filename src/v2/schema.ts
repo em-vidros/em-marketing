@@ -23,6 +23,8 @@ export const artes = pgTable("artes", {
   criadaPor: text().notNull(),
   criadaEm: timestamp({ withTimezone: true }).notNull().defaultNow(),
   atualizadaEm: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** Quando o texto e o logo de uma imagem pronta viraram camadas (decomporArte). Null: nunca separada, ou a separação falhou. */
+  separadaEm: timestamp({ withTimezone: true }),
 });
 
 export type Referencia = typeof referencias.$inferSelect;

@@ -24,6 +24,10 @@ const iaFalsa: Ia = {
     return { cena: "flat matte glass texture", titulo: "Vidro temperado aguenta o dia a dia", apoio: "Box sob medida em 7 dias", display: false, fundoEscuro: false };
   },
   gerarCena: async (_prompt, formato) => cenaFalsa(formato),
+  lerArte: async () => [],
+  apagarAreas: async () => {
+    throw new Error("Sem blocos lidos, nada é apagado.");
+  },
 };
 
 let api: ReturnType<typeof criarApi>;

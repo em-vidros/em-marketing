@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Arquivos } from "./arquivos";
 import type { Banco } from "./banco";
 import { camadasIniciais, type Ajustes, type Camada, type Formato } from "./camadas";
+import { decomporArte } from "./decompor";
 import type { Ia } from "./ia";
 import { escolherReferencias, listarReferencias } from "./referencias";
 import { artes, type Arte } from "./schema";
@@ -87,18 +88,33 @@ export async function criarArte({ banco, ia, arquivos }: Estudio, pedido: { text
 }
 
 /**
- * Uma imagem pronta, como a arte de um post, vira arte do editor: a imagem é a cena e as camadas começam vazias.
+ * Uma imagem pronta, como a arte de um post, vira arte do editor. O texto e o logo pintados nela viram camadas
+ * editáveis sobre a cena limpa (decomporArte). Se a separação falhar, a imagem abre inteira como cena, sem camadas.
  * O pedido identifica a origem, então abrir a mesma imagem de novo devolve a arte que já existe, com as edições.
+ * Uma arte que nunca foi separada e ninguém mexeu, de antes da separação ou de uma tentativa que falhou, é separada agora.
  */
 export async function arteDaImagem(
-  { banco, arquivos }: Pick<Estudio, "banco" | "arquivos">,
+  { banco, arquivos, ia }: Estudio,
   origem: { pedido: string; promptDaCena: string; formato: Formato; criadaPor: string; bytes: () => Promise<Uint8Array> },
 ): Promise<Arte> {
   const [existente] = await banco.select().from(artes).where(eq(artes.pedido, origem.pedido)).limit(1);
-  if (existente) return existente;
-  const cena = await arquivos.salvar(await origem.bytes(), "jpg");
+  const intocada = (a: Arte) => !a.separadaEm && a.camadas.length === 0 && a.atualizadaEm.getTime() === a.criadaEm.getTime();
+  if (existente && !intocada(existente)) return existente;
+
+  const original = await origem.bytes();
+  const separada = await decomporArte(ia, original, origem.formato).catch((erro: unknown) => {
+    console.error("arteDaImagem: a imagem abre sem camadas porque a separação falhou", origem.pedido, erro);
+    return null;
+  });
+  if (existente && !separada) return existente;
+  const cena = await arquivos.salvar(separada?.cena ?? original, "jpg");
+  const valores = { cena, camadas: separada?.camadas ?? [], separadaEm: separada && new Date() };
+  if (existente) {
+    const [arte] = await banco.update(artes).set({ ...valores, atualizadaEm: new Date() }).where(eq(artes.id, existente.id)).returning();
+    return arte!;
+  }
   const { pedido, promptDaCena, formato, criadaPor } = origem;
-  const [arte] = await banco.insert(artes).values({ pedido, formato, cena, promptDaCena, referencias: [], camadas: [], criadaPor }).returning();
+  const [arte] = await banco.insert(artes).values({ pedido, formato, promptDaCena, referencias: [], criadaPor, ...valores }).returning();
   return arte!;
 }
 

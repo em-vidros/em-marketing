@@ -55,6 +55,7 @@ function noDaCamada(camada: Camada, imagens: Map<string, string>): No {
             fontWeight: camada.peso,
             fontSize: camada.tamanho,
             lineHeight: camada.entrelinha,
+            whiteSpace: "pre-wrap",
             color: camada.cor,
             ...ALINHAMENTO[camada.alinhamento],
           },

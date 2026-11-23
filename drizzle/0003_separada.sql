@@ -1,0 +1,1 @@
+ALTER TABLE "artes" ADD COLUMN "separada_em" timestamp with time zone;

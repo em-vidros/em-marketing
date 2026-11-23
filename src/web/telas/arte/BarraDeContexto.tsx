@@ -15,7 +15,7 @@ import {
 import { Popover } from "@base-ui/react/popover";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useState, type ReactNode } from "react";
-import { transformacaoDa, type Camada } from "../../../v2/camadas";
+import { LIMITES, transformacaoDa, type Camada } from "../../../v2/camadas";
 import { NOME_DO_PESO, pesoMaisPerto, PESOS, type Peso } from "../../../v2/fontes";
 import { mostrarAviso } from "../../componentes/menu/Avisos";
 import { Segmentado } from "../../componentes/Segmentado";
@@ -98,7 +98,7 @@ function ControlesDeTexto({ camada: c, acoes }: { camada: Texto; acoes: AcoesDoE
   const catalogo = useCatalogoDeFontes();
   const [carregando, setCarregando] = useState(false);
   const pesos = catalogo.find((f) => f.familia === c.fonte)?.pesos ?? [c.peso];
-  const tamanho = (novo: number) => acoes.mudar({ ...c, tamanho: Math.min(400, Math.max(12, novo)) }, "tamanho");
+  const tamanho = (novo: number) => acoes.mudar({ ...c, tamanho: Math.min(LIMITES.tamanho[1], Math.max(LIMITES.tamanho[0], novo)) }, "tamanho");
   const proximo = PROXIMO_ALINHAMENTO[c.alinhamento];
 
   async function trocarFonte(fonte: string, peso: Peso) {
@@ -136,7 +136,7 @@ function ControlesDeTexto({ camada: c, acoes }: { camada: Texto; acoes: AcoesDoE
       <div role="group" aria-label="Tamanho da fonte" className="flex items-center rounded-lg border border-linha-forte">
         <BotaoDeIcone rotulo="Diminuir a fonte" icone={MinusSignIcon} pequeno onClick={() => tamanho(c.tamanho - 1)} />
         <div className="w-12 [&_label]:sr-only [&_input]:h-8 [&_input]:rounded-none [&_input]:border-0 [&_input]:px-0 [&_input]:text-center">
-          <Numero rotulo="Tamanho da fonte" valor={c.tamanho} min={12} max={400} aoMudar={tamanho} />
+          <Numero rotulo="Tamanho da fonte" valor={c.tamanho} min={LIMITES.tamanho[0]} max={LIMITES.tamanho[1]} aoMudar={tamanho} />
         </div>
         <BotaoDeIcone rotulo="Aumentar a fonte" icone={PlusSignIcon} pequeno onClick={() => tamanho(c.tamanho + 1)} />
       </div>

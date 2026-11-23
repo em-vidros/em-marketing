@@ -44,7 +44,7 @@ import {
   restaurarMensagens,
   type Recusa,
 } from "../agent/conversas";
-import { agendar, cancelar, prontos, reagendar, restaurar, type EstudioDaFila, type RecusaDaFila } from "../agent/fila";
+import { agendar, cancelar, prontos, reagendar, restaurar, type RecusaDaFila } from "../agent/fila";
 import { ehModelId, modelos, problemaDoModelo, type ModelId } from "../agent/models";
 import { pegarTarefa, tarefasAtivas, tarefasDaConversa, trabalhoDoBot } from "../agent/tarefas";
 import { ehUrl, lerArquivo } from "../armazem";
@@ -69,7 +69,7 @@ import { conectarChave, desconectarChave, ehProvedor, estadosDasChaves } from ".
 import { saldo } from "../domain/saldo";
 import { resumoDoUso } from "../domain/uso";
 import { concluirLogin, urlDeLogin } from "../domain/instagram/meta-login";
-import { arteDaImagem, listarArtes, pedidoDaImagem, resumoDaArte, resumosDasArtes } from "../v2/artes";
+import { arteDaImagem, listarArtes, pedidoDaImagem, resumoDaArte, resumosDasArtes, type Estudio } from "../v2/artes";
 import { imagensDaBiblioteca } from "../domain/biblioteca";
 import { postPorId } from "../agent/post";
 import { q } from "../v2/banco";
@@ -359,8 +359,8 @@ const NovoAgendamento = z
 const Reagendamento = z.object({ publicaEm: PublicaEm }, { error: "Mande um objeto JSON." });
 
 export interface OpcoesDasRotas extends OpcoesChat {
-  /** O estúdio de src/v2: as artes que a fila agenda e que o calendário mostra. */
-  estudio: EstudioDaFila;
+  /** O estúdio de src/v2: as artes que a fila agenda e que o calendário mostra, e a IA que separa uma imagem em camadas. */
+  estudio: Estudio;
 }
 
 export function rotas({ estudio, ...opcoes }: OpcoesDasRotas) {

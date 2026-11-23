@@ -1,9 +1,10 @@
-import OpenAI from "openai";
+import OpenAI, { toFile } from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import sharp from "sharp";
 import { MODELO_DE_IMAGEM, MODELO_DE_TEXTO } from "../openai";
 import { fetchQueConta } from "../domain/uso";
 import { FORMATOS, Plano, type Formato } from "./camadas";
+import { LeituraDaArte, type BlocoLido } from "./decompor";
 
 /** Tudo o que o backend novo pede a um modelo. Os testes trocam por uma versão falsa. */
 export interface Ia {
@@ -11,6 +12,10 @@ export interface Ia {
   planejarArte(pedido: string, formato: Formato, leituras: string[]): Promise<Plano>;
   /** Devolve a cena já no tamanho final do formato, em JPEG. */
   gerarCena(prompt: string, formato: Formato): Promise<Uint8Array>;
+  /** Os blocos de texto e os logos pintados numa arte pronta, com a caixa de cada um em px da imagem. */
+  lerArte(imagem: Uint8Array): Promise<BlocoLido[]>;
+  /** A arte redesenhada sem o que está sob a máscara (um canal do tamanho do formato, 255 onde apagar). */
+  apagarAreas(imagem: Uint8Array, mascara: Uint8Array, formato: Formato): Promise<Uint8Array>;
 }
 
 /** Tamanho pedido ao modelo de imagem: mesma proporção do formato, lados múltiplos de 16. */
@@ -46,6 +51,17 @@ Regras do texto:
 
 As leituras abaixo descrevem artes que a equipe considera bem pensadas. Siga os princípios delas, nunca copie o visual nem o assunto.
 `.trim();
+
+const INSTRUCOES_DA_DECOMPOSICAO = `
+Você recebe uma arte de Instagram de {L}x{A} px. Liste cada bloco de texto e cada logo desenhados nela, para um editor recriar o texto como camada editável.
+Um bloco é um parágrafo com um estilo só: título, subtítulo, rótulo, item de lista, data. Não junte estilos diferentes num bloco.
+O logo é um bloco só, com o símbolo e o nome escrito junto dele, como VIDROS embaixo do símbolo da EM. Não liste esse nome como texto.
+As coordenadas são em pixels da imagem, com origem no canto superior esquerdo. A caixa abraça só a tinta das letras, sem margem.
+Transcreva o texto exatamente como aparece, em português, com as quebras de linha da arte.
+`.trim();
+
+const APAGAR =
+  "Erase every letter, number and logo inside the transparent areas of the mask and rebuild what is behind them: continue the same texture, flat colours and shapes seamlessly. Draw no text, no letters, no numbers, no logos and no new objects. Leave everything outside the mask exactly as it is.";
 
 /** `chave` é lida a cada pedido: a equipe pode trocar a chave com o servidor no ar. */
 export function iaDaOpenAI(chave: () => Promise<string | undefined>): Ia {
@@ -90,6 +106,38 @@ export function iaDaOpenAI(chave: () => Promise<string | undefined>): Ia {
       if (!base64) throw new Error("O modelo de imagem não devolveu a cena.");
       const { largura, altura } = FORMATOS[formato];
       return sharp(Buffer.from(base64, "base64")).resize(largura, altura, { fit: "cover" }).jpeg({ quality: 90 }).toBuffer();
+    },
+
+    async lerArte(imagem) {
+      const { width = 0, height = 0 } = await sharp(imagem).metadata();
+      const resposta = await (await cliente()).responses.parse({
+        model: MODELO_DE_TEXTO,
+        reasoning: { effort: "medium" },
+        instructions: INSTRUCOES_DA_DECOMPOSICAO.replace("{L}", String(width)).replace("{A}", String(height)),
+        input: [{ role: "user", content: [{ type: "input_image", detail: "high", image_url: `data:image/jpeg;base64,${Buffer.from(imagem).toString("base64")}` }] }],
+        text: { format: zodTextFormat(LeituraDaArte, "leitura") },
+      });
+      if (!resposta.output_parsed) throw new Error("O modelo não devolveu os blocos da arte.");
+      return resposta.output_parsed.blocos;
+    },
+
+    async apagarAreas(imagem, mascara, formato) {
+      const { largura, altura } = FORMATOS[formato];
+      const [w, h] = TAMANHO_DA_GERACAO[formato].split("x").map(Number) as [number, number];
+      // A máscara da OpenAI é transparente onde editar.
+      const alfa = await sharp(mascara, { raw: { width: largura, height: altura, channels: 1 } }).negate().resize(w, h).toColourspace("b-w").raw().toBuffer();
+      const png = await sharp({ create: { width: w, height: h, channels: 3, background: "#000" } }).joinChannel(alfa, { raw: { width: w, height: h, channels: 1 } }).png().toBuffer();
+      const resposta = await (await cliente()).images.edit({
+        model: MODELO_DE_IMAGEM,
+        image: await toFile(await sharp(imagem).resize(w, h).png().toBuffer(), "arte.png", { type: "image/png" }),
+        mask: await toFile(png, "mascara.png", { type: "image/png" }),
+        prompt: APAGAR,
+        size: TAMANHO_DA_GERACAO[formato],
+        quality: "medium",
+      });
+      const base64 = resposta.data?.[0]?.b64_json;
+      if (!base64) throw new Error("O modelo de imagem não devolveu a arte sem o texto.");
+      return sharp(Buffer.from(base64, "base64")).resize(largura, altura, { fit: "fill" }).png().toBuffer();
     },
   };
 }
