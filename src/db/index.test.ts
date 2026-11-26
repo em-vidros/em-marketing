@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { q } from "../v2/banco";
-import { criarTabelas, pastaDa, primeira, type TipoImagem } from ".";
+import { apagarImagemGerada, criarTabelas, guardarImagens, idDaImagem, imagemGerada, imagensGeradas, pastaDa, primeira, restaurarImagemGerada, type TipoImagem } from ".";
 
 /**
  * criarTabelas roda em todo boot, inclusive em dois boots ao mesmo tempo na Vercel. O banco de teste
@@ -83,4 +83,27 @@ describe("pastaDa, a pasta de cada imagem na Biblioteca", () => {
     expect(pastaDa(imagem("r2-v3.jpg"), post)).toBe("aberta");
     expect(pastaDa(imagem("r1-v3.jpg"), post)).toBe("descartada");
   });
+});
+
+// Pega o soft-delete que sumia com a coluna no reboot, duplicava timestamp ou esquecia de filtrar na leitura.
+test("apagarImagemGerada esconde da Biblioteca de forma idempotente, sobrevive a criarTabelas e restaurarImagemGerada traz de volta", async () => {
+  const post = await novoPost();
+  const path = `/tmp/db-apagar-${crypto.randomUUID()}.jpg`;
+  await guardarImagens(post, [{ path, tipo: "variacao", variante: 1, formato: "feed" }]);
+  const id = (await idDaImagem(path))!;
+
+  expect(await apagarImagemGerada(id, 1000)).toBe(true);
+  expect(await apagarImagemGerada(id, 2000)).toBe(true);
+  expect(await apagarImagemGerada(999_999_999)).toBe(false);
+  expect(await primeira(q<{ apagada_em: number }>`SELECT apagada_em FROM imagens_geradas WHERE id = ${id}`)).toEqual({ apagada_em: 1000 });
+  expect(await imagemGerada(id)).toBeNull();
+  expect((await imagensGeradas("u1")).some((i) => i.id === id)).toBe(false);
+
+  await criarTabelas();
+  expect(await imagemGerada(id)).toBeNull();
+
+  expect(await restaurarImagemGerada(id)).toBe(true);
+  expect(await restaurarImagemGerada(999_999_999)).toBe(false);
+  expect((await imagemGerada(id))?.id).toBe(id);
+  expect((await imagensGeradas("u1")).some((i) => i.id === id)).toBe(true);
 });

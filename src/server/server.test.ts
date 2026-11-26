@@ -246,6 +246,42 @@ describe("Biblioteca de imagens", () => {
     expect((await pegarArte(banco(), aberta.id))?.pedido).toBe(`Post ${post.postId}, variação 2: ${antes[1]!.path}`);
     expect(deNovo.id).toBe(aberta.id);
   });
+
+  test("DELETE /api/imagens/:id esconde da Biblioteca, POST /restaurar devolve e id inválido ou ausente dá 404", async () => {
+    const { cookie } = await sessao("ana@emvidros.com.br");
+    const dir = mkdtempSync(join(tmpdir(), "em-marketing-apagar-"));
+    const brief: Brief = { pilar: "PROVA", tema: "porta de vidro", precisaFotoReal: false };
+    const post = await criarPost("sem-conversa", brief, "feed");
+    const path = join(dir, "v1.jpg");
+    await Bun.write(path, "jpeg");
+    await gravarPost({
+      etapa: "artes",
+      postId: post.postId,
+      brief,
+      formato: "feed",
+      headline: { headline: "Porta pronta.", apoio: "" },
+      artes: [{ variant: 1, ancora: null, path, problemas: [] }],
+    });
+    const id = (await idDaImagem(path))!;
+    const ids = async () => (await comCookie<ImagemDaBiblioteca[]>("/api/biblioteca", cookie)).filter((i) => i.origem === "post").map((i) => i.id);
+
+    const semAuth = await fetch(url(`/api/imagens/${id}`), { method: "DELETE" });
+    const apagar = await enviar(`/api/imagens/${id}`, cookie, "DELETE");
+    const depoisDeApagar = await ids();
+    const restaurar = await enviar(`/api/imagens/${id}/restaurar`, cookie, "POST");
+    const depoisDeRestaurar = await ids();
+    const invalidos = await Promise.all([
+      enviar("/api/imagens/abc", cookie, "DELETE"),
+      enviar("/api/imagens/999999999", cookie, "DELETE"),
+      enviar("/api/imagens/abc/restaurar", cookie, "POST"),
+      enviar("/api/imagens/999999999/restaurar", cookie, "POST"),
+    ]);
+
+    expect([semAuth.status, apagar.status, restaurar.status]).toEqual([401, 204, 204]);
+    expect(depoisDeApagar).not.toContain(id);
+    expect(depoisDeRestaurar).toContain(id);
+    expect(invalidos.map((r) => r.status)).toEqual([404, 404, 404, 404]);
+  });
 });
 
 const enviar = (caminho: string, cookie: string, method: string, corpo?: unknown) =>

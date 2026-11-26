@@ -1,4 +1,4 @@
-import { imagensGeradas, type PastaDaImagem, type TipoImagem } from "../db";
+import { apagarImagemGerada, imagensGeradas, restaurarImagemGerada, type PastaDaImagem, type TipoImagem } from "../db";
 import { artesDoEstudio, resumoDaArte } from "../v2/artes";
 import type { Banco } from "../v2/banco";
 import type { Formato } from "../v2/camadas";
@@ -47,3 +47,7 @@ export async function imagensDaBiblioteca(banco: Banco, userId: string): Promise
   // As duas listas já vêm em ordem; o sort estável mantém as variações de uma geração na ordem delas.
   return [...doPost, ...doEstudio].sort((a, b) => b.criadaEm.localeCompare(a.criadaEm));
 }
+
+export const apagarImagemDaBiblioteca = (id: number): Promise<boolean> => apagarImagemGerada(id);
+
+export const restaurarImagemDaBiblioteca = (id: number): Promise<boolean> => restaurarImagemGerada(id);

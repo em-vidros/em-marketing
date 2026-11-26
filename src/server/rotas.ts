@@ -69,7 +69,7 @@ import { informar, NovoMovimento, removerMovimento, saldo } from "../domain/sald
 import { resumoDoUso } from "../domain/uso";
 import { concluirLogin, urlDeLogin } from "../domain/instagram/meta-login";
 import { arteDaImagem, listarArtes, pedidoDaImagem, resumoDaArte, resumosDasArtes } from "../v2/artes";
-import { imagensDaBiblioteca } from "../domain/biblioteca";
+import { apagarImagemDaBiblioteca, imagensDaBiblioteca, restaurarImagemDaBiblioteca } from "../domain/biblioteca";
 import { postPorId } from "../agent/post";
 import { ajustarArteDoPost, voltarArteDoPost } from "../agent/ajuste";
 import { q } from "../v2/banco";
@@ -585,6 +585,18 @@ export function rotas({ estudio, ...opcoes }: OpcoesDasRotas) {
       }),
     },
     "/api/biblioteca": { GET: comSessao(async (_, u) => Response.json(await imagensDaBiblioteca(estudio.banco, u.id))) },
+    "/api/imagens/:id": {
+      DELETE: comSessao<"/api/imagens/:id">(async (req) => {
+        const id = idDa(req.params.id);
+        return id !== null && (await apagarImagemDaBiblioteca(id)) ? new Response(null, { status: 204 }) : naoEncontrado();
+      }),
+    },
+    "/api/imagens/:id/restaurar": {
+      POST: comSessao<"/api/imagens/:id/restaurar">(async (req) => {
+        const id = idDa(req.params.id);
+        return id !== null && (await restaurarImagemDaBiblioteca(id)) ? new Response(null, { status: 204 }) : naoEncontrado();
+      }),
+    },
     "/api/imagens/:id/editar": {
       // A imagem abre no editor de camadas como fundo. A mesma imagem reabre a mesma arte, com as edições.
       POST: comSessao<"/api/imagens/:id/editar">(async (req, u) => {

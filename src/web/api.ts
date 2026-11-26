@@ -115,6 +115,11 @@ export const apiArtes = {
   png: (arte: ArteDaApi) => `/api/artes/${arte.id}/png?v=${Date.parse(arte.atualizadaEm)}`,
 };
 
+export const apiImagens = {
+  apagar: (id: number) => semCorpo(`/api/imagens/${id}`, "DELETE"),
+  restaurar: (id: number) => semCorpo(`/api/imagens/${id}/restaurar`, "POST"),
+};
+
 export type ReferenciaDaApi = Omit<Referencia, "criadaEm" | "removidaEm"> & { criadaEm: string; removidaEm: string | null };
 
 /** As imagens de inspiração da Biblioteca (src/v2/api.ts). Enviar espera a IA ler a imagem, uns segundos. */

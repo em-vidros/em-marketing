@@ -243,6 +243,7 @@ export async function criarTabelas(): Promise<void> {
       criada_em double precision NOT NULL     -- epoch ms
     )`;
     await q`CREATE INDEX IF NOT EXISTS imagens_geradas_criada ON imagens_geradas(criada_em)`;
+    await q`ALTER TABLE imagens_geradas ADD COLUMN IF NOT EXISTS apagada_em double precision`;
     const { vazia } = (await primeira(q<{ vazia: boolean }>`SELECT NOT EXISTS (SELECT 1 FROM imagens_geradas) AS vazia`))!;
     if (vazia) {
       // Os posts de antes desta tabela: entra o que ainda está em posts.arts e posts.story_path.
@@ -504,14 +505,26 @@ async function imagemDa(r: LinhaDaImagem): Promise<ImagemGerada> {
 export async function imagensGeradas(userId: string): Promise<ImagemGerada[]> {
   const linhas = await q<LinhaDaImagem>`SELECT i.id, i.post_id, i.path, i.tipo, i.variante, i.formato, i.criada_em, p.headline, p.brief, p.arts, p.chosen, p.story_path,
       (SELECT c.id FROM conversas c WHERE c.post_id = p.id AND c.user_id = ${userId} AND c.apagada_em IS NULL ORDER BY c.updated_at DESC LIMIT 1) AS conversa_id
-    FROM imagens_geradas i JOIN posts p ON p.id = i.post_id ORDER BY i.criada_em DESC, i.id`;
+    FROM imagens_geradas i JOIN posts p ON p.id = i.post_id WHERE i.apagada_em IS NULL ORDER BY i.criada_em DESC, i.id`;
   return emOrdem(linhas, imagemDa);
 }
 
 export async function imagemGerada(id: number): Promise<ImagemGerada | null> {
   const linha = await primeira(q<LinhaDaImagem>`SELECT i.id, i.post_id, i.path, i.tipo, i.variante, i.formato, i.criada_em, p.headline, p.brief, p.arts, p.chosen, p.story_path, NULL AS conversa_id
-    FROM imagens_geradas i JOIN posts p ON p.id = i.post_id WHERE i.id = ${id}`);
+    FROM imagens_geradas i JOIN posts p ON p.id = i.post_id WHERE i.id = ${id} AND i.apagada_em IS NULL`);
   return linha && imagemDa(linha);
+}
+
+export async function apagarImagemGerada(id: number, agora = Date.now()): Promise<boolean> {
+  const linha = await primeira(
+    q<{ id: number }>`UPDATE imagens_geradas SET apagada_em = COALESCE(apagada_em, ${agora}) WHERE id = ${id} RETURNING id`,
+  );
+  return linha !== null;
+}
+
+export async function restaurarImagemGerada(id: number): Promise<boolean> {
+  const linha = await primeira(q<{ id: number }>`UPDATE imagens_geradas SET apagada_em = NULL WHERE id = ${id} RETURNING id`);
+  return linha !== null;
 }
 
 export type StatusFila = "pending" | "publishing" | "done" | "failed" | "cancelled";
