@@ -6,7 +6,7 @@ import { mostrarAviso } from "../componentes/menu/Avisos";
 import type { Aviso } from "../componentes/menu/conversas";
 import { pilhaDeDesfazer, type PilhaDeDesfazer } from "./desfazer";
 
-/** Os mesmos limites do POST /api/referencias, checados antes para o erro sair na hora. */
+// Mesmos limites de POST /api/referencias para recusar antes do envio.
 export const ACEITOS = ["image/png", "image/jpeg", "image/webp"];
 export const MAXIMO_BYTES = 10 * 1024 * 1024;
 const ESPERA = 15_000;
@@ -16,13 +16,11 @@ export interface EnviandoReferencia {
   url: string;
 }
 
-/** Marca ou desmarca; passando de MAXIMO_MARCADAS, a lista volta igual. */
 export function alternada(marcadas: readonly ReferenciaDaApi[], r: ReferenciaDaApi): readonly ReferenciaDaApi[] {
   if (marcadas.some((x) => x.id === r.id)) return marcadas.filter((x) => x.id !== r.id);
   return marcadas.length < MAXIMO_MARCADAS ? [...marcadas, r] : marcadas;
 }
 
-/** A referência ativa que guarda este arquivo: a imagem do pedido que alguém já guardou. */
 export const naBiblioteca = (c: Carga<ReferenciaDaApi[]>, arquivo: string) =>
   c.estado === "pronto" ? c.dados.find((r) => r.arquivo === arquivo) : undefined;
 
@@ -71,7 +69,6 @@ export interface ReferenciasState {
 export function criarReferenciasStore({ api, pegar, avisar, pilha, buscar = globalThis.fetch }: DepsReferencias) {
   let pedido: Promise<void> | null = null;
   let proximoEnvio = 0;
-  /** Uma imagem da Biblioteca que ainda não é referência vira uma na primeira vez; as próximas só marcam. */
   const jaVirou = new Map<string, ReferenciaDaApi>();
 
   return create<ReferenciasState>((set, get) => ({
@@ -164,19 +161,23 @@ export function criarReferenciasStore({ api, pegar, avisar, pilha, buscar = glob
         return;
       }
       const chave = pilha.empilhar(async () => {
-        const restaurada = await api.restaurar(r.id);
-        for (const [url] of removidasDoCache) jaVirou.set(url, restaurada);
-        set((s) => {
-          const removidas = new Set(s.removidas);
-          removidas.delete(r.id);
-          const bruta = recolocarReferencia(s.bruta, restaurada);
-          const marcadas =
-            estavaMarcada && !s.marcadas.some((m) => m.id === r.id) && s.marcadas.length < MAXIMO_MARCADAS
-              ? [...s.marcadas, restaurada]
-              : s.marcadas;
-          return { removidas, bruta, carga: filtrarCarga(bruta, removidas), marcadas };
-        });
-        void get().carregar();
+        try {
+          const restaurada = await api.restaurar(r.id);
+          for (const [url] of removidasDoCache) jaVirou.set(url, restaurada);
+          set((s) => {
+            const removidas = new Set(s.removidas);
+            removidas.delete(r.id);
+            const bruta = recolocarReferencia(s.bruta, restaurada);
+            const marcadas =
+              estavaMarcada && !s.marcadas.some((m) => m.id === r.id) && s.marcadas.length < MAXIMO_MARCADAS
+                ? [...s.marcadas, restaurada]
+                : s.marcadas;
+            return { removidas, bruta, carga: filtrarCarga(bruta, removidas), marcadas };
+          });
+          void get().carregar();
+        } catch (e) {
+          avisar({ tipo: "erro", texto: `Não deu para restaurar a referência. ${e instanceof Error ? e.message : String(e)}` });
+        }
       });
       avisar({ tipo: "desfazivel", chave, texto: "Referência removida." });
     },

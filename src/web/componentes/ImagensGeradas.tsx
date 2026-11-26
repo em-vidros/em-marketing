@@ -54,7 +54,6 @@ const PASTAS = {
 
 const ORDEM_DAS_PASTAS = ["todas", "selecionadas", "descartadas"] as const;
 
-/** Toda imagem gerada, da equipe inteira, a mais nova primeiro, com os atalhos para editar, baixar e apagar. */
 export function ImagensGeradas({
   busca,
   pasta,
@@ -87,17 +86,25 @@ export function ImagensGeradas({
       if (i.origem === "post") {
         await apiImagens.apagar(i.id);
         const chave = pilhaDeDesfazer.empilhar(async () => {
-          await apiImagens.restaurar(i.id);
-          mostrar();
-          tentar();
+          try {
+            await apiImagens.restaurar(i.id);
+            mostrar();
+            tentar();
+          } catch (e) {
+            mostrarAviso({ tipo: "erro", texto: `Não deu para restaurar a imagem. ${e instanceof Error ? e.message : "Algo deu errado."}` });
+          }
         });
         mostrarAviso({ tipo: "desfazivel", chave, texto: "Imagem apagada." });
       } else {
         const apagada = await apiArtes.apagar(i.id);
         const chave = pilhaDeDesfazer.empilhar(async () => {
-          await apiArtes.restaurar(apagada);
-          mostrar();
-          tentar();
+          try {
+            await apiArtes.restaurar(apagada);
+            mostrar();
+            tentar();
+          } catch (e) {
+            mostrarAviso({ tipo: "erro", texto: `Não deu para restaurar a arte. ${e instanceof Error ? e.message : "Algo deu errado."}` });
+          }
         });
         mostrarAviso({ tipo: "desfazivel", chave, texto: "Arte apagada." });
       }

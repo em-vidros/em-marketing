@@ -60,7 +60,6 @@ export const usePreferencias = create<PreferenciasState>()(
       setVisaoCalendario: (visaoCalendario) => set({ visaoCalendario }),
       setArquivadasAberta: (arquivadasAberta) => set({ arquivadasAberta }),
       alternarArquivadas: () => set((s) => ({ arquivadasAberta: !s.arquivadasAberta })),
-      equipeAberta: lerLegados().equipeAberta,
       alternarEquipe: () => set((s) => ({ equipeAberta: !s.equipeAberta })),
     }),
     {

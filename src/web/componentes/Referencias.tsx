@@ -1,19 +1,14 @@
-import { useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { apiReferencias } from "../api";
 import { ACEITOS, useReferencias, useReferenciasStore } from "../estado/referencias";
 import { Falha } from "./Falha";
 import { BotaoReferencia } from "./referencias/BotaoReferencia";
 import { imagensDe } from "./referencias/soltas";
 
-/** Quem cola ou solta imagens na Biblioteca entrega aqui as que a pessoa marcou como referência. */
 export interface EnvioDeReferencias {
   receber(arquivos: File[]): void;
 }
 
-/**
- * As imagens que inspiram a geração. Colar (⌘V) e soltar valem na tela inteira da Biblioteca, que pergunta
- * se a imagem é referência ou peça pronta. A IA lê cada imagem ao receber; o Chefe usa essas leituras.
- */
 export function Referencias({ ref, soltando }: { ref?: Ref<EnvioDeReferencias>; soltando: boolean }) {
   const carga = useReferencias();
   const enviando = useReferenciasStore((s) => s.enviando);
@@ -22,6 +17,7 @@ export function Referencias({ ref, soltando }: { ref?: Ref<EnvioDeReferencias>; 
   const remover = useReferenciasStore((s) => s.remover);
   const seletor = useRef<HTMLInputElement>(null);
 
+  useEffect(() => void carregar(), [carregar]);
   useImperativeHandle(ref, () => ({ receber: (arquivos) => enviar(arquivos) }), [enviar]);
 
   const lista = carga.estado === "pronto" ? carga.dados : [];

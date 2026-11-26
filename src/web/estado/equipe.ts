@@ -6,7 +6,6 @@ import { pegar } from "../api";
 
 export type { BotFixo, BotId, Forma };
 
-/** Dois olhos em pílula, iguais, girados no próprio centro. Coordenadas no viewBox 100x100. */
 interface Olhos {
   x1: number;
   y1: number;
@@ -17,8 +16,8 @@ interface Olhos {
   giro: number;
 }
 
+// Coordenadas em viewBox 100x100.
 export interface Visual {
-  /** Contorno do corpo, viewBox 100x100. */
   corpo: string;
   cor: string;
   giroDoCorpo: number;
@@ -35,7 +34,6 @@ const olhos = (x1: number, y1: number, x2: number, y2: number, largura: number, 
   giro,
 });
 
-/** Cada forma com os olhos que um bot criado ganha nela: no centro de massa, sem giro. */
 export const FORMAS: Record<Forma, { rotulo: string; corpo: string; olhos: Olhos }> = {
   circulo: { rotulo: "Círculo", corpo: "M50 6 A44 44 0 1 1 49.99 6 Z", olhos: olhos(33, 36, 55, 36, 11, 24, 0) },
   squircle: {
@@ -55,12 +53,11 @@ export const FORMAS: Record<Forma, { rotulo: string; corpo: string; olhos: Olhos
   },
 };
 
-/** As cores oferecidas ao criar um bot: as dos bots fixos e mais quatro. */
 export const CORES = ["#0a0a0a", "#1AAE9F", "#9558FF", "#1689FF", "#FF9500", "#FF2D95", "#E5484D", "#30A46C", "#F5B400", "#6E56CF"] as const;
 
 const { circulo, squircle, nuvem, triangulo } = FORMAS;
 
-/** Os personagens do canvas (Bots.dc.html), com nome e descrição do código até GET /api/bots responder. A ordem é a da barra lateral. */
+// A ordem das chaves define a ordem da barra lateral.
 export const BOTS: Record<BotFixo, Visual & { nome: string; papel: string }> = {
   chefe: { nome: "Chefe", papel: "Recebe o pedido e divide o trabalho", corpo: circulo.corpo, cor: "#0a0a0a", giroDoCorpo: 0, olhos: olhos(32, 26, 54, 22, 9, 22, -28) },
   post: { nome: "Post", papel: "Brief, headline, artes e legenda", corpo: squircle.corpo, cor: "#1AAE9F", giroDoCorpo: 4, olhos: olhos(33, 38, 55, 38, 11, 26, 0) },
@@ -83,18 +80,15 @@ export const ehBotFixo = (id: string): id is BotFixo => Object.hasOwn(BOTS, id);
 
 export const visualCriado = (forma: Forma, cor: string): Visual => ({ corpo: FORMAS[forma].corpo, cor, giroDoCorpo: 0, olhos: FORMAS[forma].olhos });
 
-/** Um bot como a barra, a paleta e as conversas mostram. */
 export interface BotDaEquipe {
   id: BotId;
   nome: string;
   descricao: string;
   setor: string;
   visual: Visual;
-  /** Gera artes, direto ou pelo Post: o composer dele aceita referências e imagens do pedido. */
   geraArtes: boolean;
 }
 
-/** Os bots de GET /api/bots. `de` acha qualquer id, inclusive o de um bot apagado que ainda tem conversa. */
 export interface Equipe {
   lista: readonly BotDaEquipe[];
   de: (id: BotId) => BotDaEquipe;
@@ -158,7 +152,6 @@ export const useEquipeStore = create<EquipeState>((set, get) => ({
   },
 }));
 
-/** Os setores na ordem em que aparecem, cada um com os bots dele. */
 export function porSetor(lista: readonly BotDaEquipe[]): [string, BotDaEquipe[]][] {
   const grupos = new Map<string, BotDaEquipe[]>();
   for (const b of lista) grupos.set(b.setor, [...(grupos.get(b.setor) ?? []), b]);

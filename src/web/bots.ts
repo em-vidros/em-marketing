@@ -32,7 +32,6 @@ export {
   type Visual,
 };
 
-/** Relê GET /api/bots. Quem cria, apaga ou grava a config de um bot chama isto para a barra e a paleta mudarem. */
 export const recarregarBots = (): Promise<void> => useEquipeStore.getState().recarregar();
 
 export function useEquipe(): Equipe {

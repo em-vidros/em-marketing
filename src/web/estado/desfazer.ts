@@ -6,10 +6,7 @@ export interface Desfazivel {
   desfazer: () => void | Promise<void>;
 }
 
-/**
- * A pilha de desfazer do app inteiro: conversas, config de bot, o que vier. O ⌘Z e o botão
- * do toast consomem a mesma entrada, então nada é desfeito duas vezes.
- */
+// O ⌘Z e o botão do toast consomem a mesma entrada, então nada é desfeito duas vezes.
 export function criarPilhaDeDesfazer(limite = 20) {
   let proximaChave = 1;
   const store = createStore<{ pilha: readonly Desfazivel[] }>(() => ({ pilha: [] }));
@@ -31,13 +28,11 @@ export function criarPilhaDeDesfazer(limite = 20) {
       return chave;
     },
     contem: (chave: number) => store.getState().pilha.some((d) => d.chave === chave),
-    /** Tira sem rodar: a ação falhou, ou o desfazer não faz mais sentido. */
     descartar(chave: number) {
       if (!store.getState().pilha.some((d) => d.chave === chave)) return;
       store.setState((s) => ({ pilha: s.pilha.filter((d) => d.chave !== chave) }));
     },
     consumir,
-    /** O ⌘Z: desfaz a entrada mais nova e devolve a chave dela, ou null com a pilha vazia. */
     desfazerUltimo(): number | null {
       const ultima = store.getState().pilha.at(-1);
       if (!ultima) return null;
