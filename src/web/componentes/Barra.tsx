@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { ehBotFixo, type Equipe } from "../bots";
 import { estadoDe, type AgoraDaConversa, type EstadosDaEquipe } from "../equipe";
+import { usePreferencias } from "../estado/preferencias";
 import { aoClicarLink } from "../rota";
 import { ariaDe, atalhoDoBot, ehMac } from "../teclado/atalhos";
 import type { Conversa } from "../tipos";
@@ -14,15 +15,6 @@ import { Dica, Teclas } from "./menu/Teclas";
 const diaLocal = (d: Date) => d.toLocaleDateString("sv-SE");
 /** atualizadaEm vem do banco em UTC, sem fuso: "2026-10-13 14:02:11". */
 const ehDeHoje = (c: Conversa) => diaLocal(new Date(`${c.atualizadaEm.replace(" ", "T")}Z`)) === diaLocal(new Date());
-
-const CHAVE_ARQUIVADAS = "barra:arquivadas-aberta";
-const lerAberta = () => {
-  try {
-    return localStorage.getItem(CHAVE_ARQUIVADAS) === "1";
-  } catch {
-    return false;
-  }
-};
 
 export interface PropsLista {
   ativa: string | null;
@@ -142,22 +134,16 @@ export function Barra({
   abrirPaleta: () => void;
   abrirAtalhos: () => void;
 }) {
-  const [verArquivadas, setVerArquivadas] = useState(lerAberta);
-  const alternarArquivadas = () => {
-    setVerArquivadas((v) => {
-      try {
-        localStorage.setItem(CHAVE_ARQUIVADAS, v ? "0" : "1");
-      } catch {}
-      return !v;
-    });
-  };
+  const verArquivadas = usePreferencias((s) => s.arquivadasAberta);
+  const setVerArquivadas = usePreferencias((s) => s.setArquivadasAberta);
+  const alternarArquivadas = usePreferencias((s) => s.alternarArquivadas);
   const hoje = ativas.filter(ehDeHoje);
   const antes = ativas.filter((c) => !ehDeHoje(c));
   const arquivadaAberta = arquivadas.some((c) => c.id === lista.ativa);
   // Abrir uma arquivada (pela paleta, por exemplo) abre a seção para a linha aparecer.
   useEffect(() => {
     if (arquivadaAberta) setVerArquivadas(true);
-  }, [arquivadaAberta]);
+  }, [arquivadaAberta, setVerArquivadas]);
   const mostrarArquivadas = verArquivadas;
   // Uma linha só entra no Tab: a aberta, ou a primeira. J/K e as setas andam pelas outras.
   const visiveis = [...hoje, ...antes, ...(mostrarArquivadas ? arquivadas : [])];

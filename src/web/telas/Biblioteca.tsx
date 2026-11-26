@@ -13,32 +13,11 @@ import { Referencias, type EnvioDeReferencias } from "../componentes/Referencias
 import { useImagensSoltas } from "../componentes/referencias/soltas";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shadcn/ui/dialog";
 import { Troca } from "../componentes/Troca";
-import { dia, FORMATO, PILARES, STATUS_POST } from "../componentes/peca";
+import { dia, FORMATO, PILARES, STATUS_POST, STATUS_POST_VALORES } from "../componentes/peca";
 import { Segmentado } from "../componentes/Segmentado";
+import { usePreferencias } from "../estado/preferencias";
+import { useFiltrosBiblioteca } from "../estado/url";
 import { aoClicarLink } from "../rota";
-
-type Vista = "grade" | "lista";
-
-const CHAVE_VISTA = "biblioteca:vista";
-
-function lerVista(): Vista {
-  try {
-    return localStorage.getItem(CHAVE_VISTA) === "lista" ? "lista" : "grade";
-  } catch {
-    return "grade";
-  }
-}
-
-function useVista() {
-  const [vista, setVista] = useState<Vista>(lerVista);
-  const mudar = (v: Vista) => {
-    setVista(v);
-    try {
-      localStorage.setItem(CHAVE_VISTA, v);
-    } catch {}
-  };
-  return [vista, mudar] as const;
-}
 
 const VISTAS = [
   {
@@ -87,10 +66,9 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
     document.title = "Biblioteca · EM Marketing";
   }, []);
   const [carga, tentar] = useApi<Peca[]>("/api/pecas", 60000);
-  const [vista, setVista] = useVista();
-  const [busca, setBusca] = useState("");
-  const [pilar, setPilar] = useState<Pilar | null>(null);
-  const [status, setStatus] = useState<StatusPost | null>(null);
+  const vista = usePreferencias((s) => s.vistaBiblioteca);
+  const setVista = usePreferencias((s) => s.setVistaBiblioteca);
+  const { busca, pasta, pilar, status, setBusca, setPasta, setPilar, setStatus, limpar } = useFiltrosBiblioteca();
   const [aberta, setAberta] = useState<number | null>(null);
   const [prontaAberta, setProntaAberta] = useState<string | null>(null);
   const [criando, setCriando] = useState(false);
@@ -140,11 +118,6 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
     setProntaAberta(null);
     setCriando((aberto) => !aberto);
   }
-  function limpar() {
-    setBusca("");
-    setPilar(null);
-    setStatus(null);
-  }
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
@@ -180,7 +153,7 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
 
           <PecasProntas estado={pecasProntas} soltando={soltando} aberta={prontaAberta} abrir={abrirPronta} />
 
-          <ImagensGeradas busca={buscaAdiada} />
+          <ImagensGeradas busca={buscaAdiada} pasta={pasta} setPasta={setPasta} />
 
           <h2 className="-mb-2 border-t border-linha pt-6 text-[15px] font-semibold">Peças</h2>
 
@@ -202,7 +175,7 @@ export function Biblioteca({ abrirMenu }: { abrirMenu: () => void }) {
               <span className="sr-only sm:not-sr-only">Status</span>
               <select
                 value={status ?? ""}
-                onChange={(e) => setStatus((e.target.value || null) as StatusPost | null)}
+                onChange={(e) => setStatus(STATUS_POST_VALORES.find((s) => s === e.target.value) ?? null)}
                 className="cursor-pointer rounded-full border border-borda-campo bg-transparent py-[5px] pr-2 pl-3 text-base text-tinta-2 hover:bg-hover sm:text-[13px]"
               >
                 <option value="">Todos os status</option>

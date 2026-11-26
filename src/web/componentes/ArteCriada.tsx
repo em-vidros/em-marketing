@@ -2,8 +2,8 @@ import { useState } from "react";
 import { aoClicarLink } from "../rota";
 import type { Parte } from "../tipos";
 import { apagarComDesfazer } from "./apagarArte";
+import { pilhaDeDesfazer } from "../estado/desfazer";
 import { fecharAviso } from "./menu/Avisos";
-import { pilhaDeDesfazer } from "./menu/desfazer";
 
 type ParteDeArteCriada = Extract<Parte, { type: "tool-criar_convite" | "tool-criar_aniversario" }>;
 

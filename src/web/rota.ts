@@ -45,8 +45,10 @@ function assinar(avisar: () => void) {
 }
 
 export function navegar(caminho: string, { substituir = false } = {}) {
-  if (caminho === location.pathname) return;
-  history[substituir ? "replaceState" : "pushState"](null, "", caminho);
+  const destino = new URL(caminho, location.origin);
+  const alvo = destino.pathname + destino.search;
+  if (alvo === location.pathname + location.search) return;
+  history[substituir ? "replaceState" : "pushState"](null, "", alvo);
   window.dispatchEvent(new Event(MUDOU));
 }
 
@@ -56,5 +58,5 @@ export const useCaminho = () => useSyncExternalStore(assinar, () => location.pat
 export function aoClicarLink(e: MouseEvent<HTMLAnchorElement>) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
-  navegar(e.currentTarget.pathname);
+  navegar(e.currentTarget.pathname + e.currentTarget.search);
 }

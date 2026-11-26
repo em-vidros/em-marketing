@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { ErroDeApi } from "../../api";
 import type { Mensagem } from "../../tipos";
+import { criarPilhaDeDesfazer } from "../../estado/desfazer";
 import type { Aviso } from "../menu/conversas";
-import { criarPilhaDeDesfazer } from "../menu/desfazer";
 import { type ApiMensagens, criarApagarMensagem, type Remocao } from "./apagar";
 
 const usuario = (id: string): Mensagem => ({ id, role: "user", parts: [{ type: "text", text: id }] });

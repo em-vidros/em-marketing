@@ -1,6 +1,8 @@
 import type { Formato, Pilar, StatusPost, TipoMidia } from "../../db";
 
-export const PILARES: readonly Pilar[] = ["PROVA", "AUTORIDADE", "GENTE", "MARCA"];
+export const PILARES = ["PROVA", "AUTORIDADE", "GENTE", "MARCA"] as const satisfies readonly Pilar[];
+
+export const STATUS_POST_VALORES = ["draft", "generated", "chosen", "scheduled", "published", "failed"] as const satisfies readonly StatusPost[];
 
 /** Rótulo e cor de cada status de peça. A cor nunca vem sozinha: o rótulo sempre aparece junto. */
 export const STATUS_POST: Record<StatusPost, { rotulo: string; cor: string }> = {

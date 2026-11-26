@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ReferenciaDaApi } from "../../api";
-import { alternarMarcada, useMarcadas, usarComoReferencia } from "./marcadas";
+import { useReferenciasStore } from "../../estado/referencias";
 
 const TROCA = "absolute inset-0 size-full transition-[opacity,scale,filter] duration-200 ease-(--ease-saida) motion-reduce:transition-opacity";
 const MOSTRADO = "scale-100 opacity-100 blur-none";
@@ -20,7 +20,9 @@ export function BotaoReferencia({
   imagem?: { url: string; nome: string };
   tamanho?: "compacto" | "cheio";
 }) {
-  const marcadas = useMarcadas();
+  const marcadas = useReferenciasStore((s) => s.marcadas);
+  const alternarMarcada = useReferenciasStore((s) => s.alternarMarcada);
+  const usarComoReferencia = useReferenciasStore((s) => s.usarComoReferencia);
   const [subindo, setSubindo] = useState(false);
   const marcada = referencia ? marcadas.some((r) => r.id === referencia.id) : false;
   const cheio = tamanho === "cheio";

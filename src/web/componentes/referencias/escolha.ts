@@ -2,8 +2,8 @@ import { useReducer, useRef } from "react";
 import { MAXIMO_COLADAS } from "../../../agent/limitesDoPedido";
 import type { DadosDaEscolha } from "../../../agent/pedido";
 import { apiImagensDoPedido, type ReferenciaDaApi } from "../../api";
+import { alternada, useReferenciasStore } from "../../estado/referencias";
 import { mostrarAviso } from "../menu/Avisos";
-import { alternada, alternarMarcada, limparMarcadas, useMarcadas } from "./marcadas";
 
 /** Os mesmos limites de POST /api/arquivos, checados antes para o aviso sair na hora. */
 export const ACEITOS = ["image/png", "image/jpeg", "image/webp"];
@@ -89,7 +89,9 @@ export function dadosDa(e: Escolha): DadosDaEscolha | null {
 /** A escolha do composer de uma conversa: marcar, colar, subir, tentar de novo, tirar e limpar depois de enviar. */
 export function useEscolha() {
   const [interna, despachar] = useReducer(reduzir, VAZIA);
-  const marcadas = useMarcadas();
+  const marcadas = useReferenciasStore((s) => s.marcadas);
+  const alternarMarcada = useReferenciasStore((s) => s.alternarMarcada);
+  const limparMarcadas = useReferenciasStore((s) => s.limparMarcadas);
   const escolha: Escolha = { marcadas, coladas: interna.coladas };
   const proxima = useRef(0);
   const atual = useRef(escolha);

@@ -5,7 +5,7 @@ import type { Ancora } from "../../../domain/art/pipeline";
 import { apiImagensDoPedido } from "../../api";
 import { DESKTOP, useMedia } from "../../media";
 import { navegar } from "../../rota";
-import { naBiblioteca, useBiblioteca } from "./biblioteca";
+import { naBiblioteca, useReferencias } from "../../estado/referencias";
 import { GuardarNaBiblioteca } from "./Guardar";
 
 /** Uma variação como a linha de referências usadas lê: `ancora` null é variação livre; sem a chave, arte de antes delas. */
@@ -120,7 +120,7 @@ function quandoGuardada(iso: string): string {
  */
 function Visor({ aberta, aberto, fechar, desktop }: { aberta: Aberta | null; aberto: boolean; fechar: () => void; desktop: boolean }) {
   const reduzido = useReducedMotion();
-  const carga = useBiblioteca();
+  const carga = useReferencias();
   const y = useMotionValue(0);
   const veu = useTransform(y, [0, 300], [1, 0.3]);
   if (!aberta) return null;

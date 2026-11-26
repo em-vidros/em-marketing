@@ -1,30 +1,19 @@
-import { useState } from "react";
 import { useApi } from "../api";
+import { usePreferencias } from "../estado/preferencias";
 import { aoClicarLink } from "../rota";
 import type { ConversaDaEquipe } from "../tipos";
 import { Avatar } from "./Avatar";
 import { Expansivel } from "./Expansivel";
 
-const CHAVE = "barra:equipe-aberta";
-const lerAberta = () => {
-  try {
-    return localStorage.getItem(CHAVE) !== "0";
-  } catch {
-    return true;
-  }
-};
-
 /** As conversas das outras pessoas, para admin. Para quem não é admin a rota responde 403 e a seção não aparece. */
 export function ConversasDaEquipe({ ativa, aoNavegar }: { ativa: string | null; aoNavegar: () => void }) {
-  const [aberta, setAberta] = useState(lerAberta);
+  const aberta = usePreferencias((s) => s.equipeAberta);
+  const alternarEquipe = usePreferencias((s) => s.alternarEquipe);
   const [carga, recarregar] = useApi<ConversaDaEquipe[]>("/api/conversas/equipe");
   if (carga.estado !== "pronto" || carga.dados.length === 0) return null;
   const alternar = () => {
-    try {
-      localStorage.setItem(CHAVE, aberta ? "0" : "1");
-    } catch {}
     if (!aberta) recarregar();
-    setAberta(!aberta);
+    alternarEquipe();
   };
 
   return (

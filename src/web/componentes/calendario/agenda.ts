@@ -2,8 +2,8 @@ import type { NovaPauta } from "../../../agent/calendario";
 import type { DataDaEquipe, NovaData } from "../../../domain/scheduler/calendar";
 import type { PedidoDeAgendamento, Pronto } from "../../../agent/fila";
 import type { ApiCalendario } from "../../api";
+import type { PilhaDeDesfazer } from "../../estado/desfazer";
 import type { Aviso } from "../menu/conversas";
-import type { PilhaDeDesfazer } from "../menu/desfazer";
 import { diasEntre, momentoPorExtenso, diaPorExtenso, somarDias, textoDaHora, type Dia } from "./datas";
 import { chaveDe, lugarDe, noLugar, ordem, tituloDe, type Chave, type ItemAgendado, type ItemCalendario, type ItemDataDaEquipe, type ItemPauta, type Lugar, type Movel } from "./itens";
 

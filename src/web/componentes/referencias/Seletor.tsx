@@ -5,7 +5,7 @@ import { MAXIMO_MARCADAS } from "../../../agent/limitesDoPedido";
 import { apiReferencias, type ReferenciaDaApi } from "../../api";
 import { DESKTOP, useMedia } from "../../media";
 import { navegar } from "../../rota";
-import { recarregarBiblioteca, useBiblioteca } from "./biblioteca";
+import { useReferencias, useReferenciasStore } from "../../estado/referencias";
 
 /** O ícone de duas fotos empilhadas do botão Referências e do estado vazio. */
 export function IconeReferencias({ tamanho = 18 }: { tamanho?: number }) {
@@ -36,7 +36,7 @@ export function Seletor({ marcadas, alternar }: { marcadas: readonly ReferenciaD
   const desktop = useMedia(DESKTOP);
   const n = marcadas.length;
   const abrir = (a: boolean) => {
-    if (a) void recarregarBiblioteca();
+    if (a) void useReferenciasStore.getState().carregar();
     setAberto(a);
   };
   const conteudoDoBotao = (
@@ -102,7 +102,8 @@ function Conteudo({
   marcadas: readonly ReferenciaDaApi[];
   alternar: (r: ReferenciaDaApi) => void;
 }) {
-  const carga = useBiblioteca();
+  const carga = useReferencias();
+  const carregar = useReferenciasStore((s) => s.carregar);
   const notaId = useId();
   const folha = forma === "folha";
   const cheio = marcadas.length >= MAXIMO_MARCADAS;
@@ -164,7 +165,7 @@ function Conteudo({
             <p className="text-nota text-pretty text-tinta-2">{carga.erro.message}</p>
             <button
               type="button"
-              onClick={() => void recarregarBiblioteca()}
+              onClick={() => void carregar()}
               className="pressiona mt-3 h-9 cursor-pointer rounded-full bg-preenchimento px-4 text-nota font-semibold hover:bg-preenchimento-forte"
             >
               Tentar de novo

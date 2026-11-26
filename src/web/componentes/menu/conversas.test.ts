@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Conversa } from "../../tipos";
+import { criarPilhaDeDesfazer } from "../../estado/desfazer";
 import { type ApiConversas, type Aviso, criarConversas } from "./conversas";
-import { criarPilhaDeDesfazer } from "./desfazer";
 
 const conversa = (id: string, atualizadaEm: string): Conversa => ({
   id,

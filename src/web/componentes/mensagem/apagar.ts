@@ -1,8 +1,8 @@
 import { ErroDeApi } from "../../api";
 import { navegar } from "../../rota";
 import { ehAprovacao, ehDelegacao, type Mensagem } from "../../tipos";
+import type { PilhaDeDesfazer } from "../../estado/desfazer";
 import type { Aviso } from "../menu/conversas";
-import type { PilhaDeDesfazer } from "../menu/desfazer";
 
 /** A resposta do DELETE de uma mensagem. O restaurar recebe este mesmo objeto, sem mudança. */
 export interface Remocao {

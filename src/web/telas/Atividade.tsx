@@ -9,10 +9,9 @@ import { Falha } from "../componentes/Falha";
 import { semMarkdown } from "../componentes/texto";
 import { dataCurta, dataEHora, dia, hora, jaPassou, MIDIA } from "../componentes/peca";
 import { Segmentado } from "../componentes/Segmentado";
+import { useAbaAtividade } from "../estado/url";
 import { aoClicarLink } from "../rota";
 import { passosDe } from "../tipos";
-
-type Aba = "agora" | "agendado" | "historico";
 
 const ABAS = [
   { valor: "agora", rotulo: "Agora" },
@@ -21,7 +20,7 @@ const ABAS = [
 ] as const;
 
 export function Atividade({ abrirMenu }: { abrirMenu: () => void }) {
-  const [aba, setAba] = useState<Aba>("agora");
+  const [aba, setAba] = useAbaAtividade();
   const painel = useId();
   useEffect(() => {
     document.title = "Atividade · EM Marketing";

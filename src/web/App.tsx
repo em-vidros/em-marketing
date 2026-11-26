@@ -9,7 +9,8 @@ import { BotaoMenu } from "./componentes/BotaoMenu";
 import { LimiteDeErro } from "./componentes/LimiteDeErro";
 import { Avisos, fecharAviso, mostrarAviso } from "./componentes/menu/Avisos";
 import { criarConversas } from "./componentes/menu/conversas";
-import { pilhaDeDesfazer, useTemDesfazer } from "./componentes/menu/desfazer";
+import { pilhaDeDesfazer, useTemDesfazer } from "./estado/desfazer";
+import { usePreferencias } from "./estado/preferencias";
 import { FolhaAtalhos } from "./componentes/menu/FolhaAtalhos";
 import type { AcoesConversa } from "./componentes/menu/MenuConversa";
 import { type ModoPaleta, Paleta } from "./componentes/menu/Paleta";
@@ -66,15 +67,6 @@ const NOME_DA_TELA: Record<Exclude<Rota["tela"], "entrar">, string> = {
 
 const conversaNova = (bot: BotId) => ({ id: crypto.randomUUID(), escolha: criarEscolhaDoBot(bot) });
 
-const CHAVE_BARRA = "barra-oculta";
-const lerBarraOculta = () => {
-  try {
-    return localStorage.getItem(CHAVE_BARRA) === "1";
-  } catch {
-    return false;
-  }
-};
-
 /** As linhas de conversa da barra que está na tela: no celular, a da gaveta; no desktop, a fixa. */
 function linhasVisiveis(): HTMLAnchorElement[] {
   const lista = [...document.querySelectorAll<HTMLElement>("[data-lista-conversas]")].find((l) => l.getClientRects().length > 0);
@@ -103,17 +95,18 @@ function Shell({ rota, email }: { rota: Exclude<Rota, { tela: "entrar" }>; email
   const [paleta, setPaleta] = useState<ModoPaleta | null>(null);
   const [folha, setFolha] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
-  const [barraOculta, setBarraOculta] = useState(lerBarraOculta);
+  const barraOculta = usePreferencias((s) => s.barraOculta);
+  const setBarraOculta = usePreferencias((s) => s.setBarraOculta);
   // O ⌘\ esconde e mostra na hora; a mola fica para o clique, e não refaz o texto que está chegando a cada quadro.
   const [barraPorTeclado, setBarraPorTeclado] = useState(false);
   const reduzir = useReducedMotion();
-  const mostrarBarra = useCallback((mostrar: boolean, teclado = false) => {
-    setBarraPorTeclado(teclado);
-    setBarraOculta(!mostrar);
-    try {
-      localStorage.setItem(CHAVE_BARRA, mostrar ? "0" : "1");
-    } catch {}
-  }, []);
+  const mostrarBarra = useCallback(
+    (mostrar: boolean, teclado = false) => {
+      setBarraPorTeclado(teclado);
+      setBarraOculta(!mostrar);
+    },
+    [setBarraOculta],
+  );
   /** O botão de menu: no celular abre a gaveta; no desktop, mostra a barra que o ⌘\ escondeu. */
   const abrirMenu = useCallback(() => (matchMedia(DESKTOP).matches ? mostrarBarra(true) : setMenu(true)), [mostrarBarra]);
   const fecharMenu = useCallback(() => setMenu(false), []);

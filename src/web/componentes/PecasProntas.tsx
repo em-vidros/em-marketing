@@ -3,8 +3,8 @@ import { apiPecasProntas, useApi, type PecaProntaDaApi } from "../api";
 import { navegar } from "../rota";
 import { enviarAoAbrir } from "./calendario/enviarAoAbrir";
 import { Falha } from "./Falha";
+import { pilhaDeDesfazer } from "../estado/desfazer";
 import { mostrarAviso } from "./menu/Avisos";
-import { pilhaDeDesfazer } from "./menu/desfazer";
 import { BotaoReferencia } from "./referencias/BotaoReferencia";
 import { imagensDe } from "./referencias/soltas";
 

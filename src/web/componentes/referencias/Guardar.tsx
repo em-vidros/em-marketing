@@ -1,9 +1,9 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useSyncExternalStore } from "react";
 import { apiImagensDoPedido, apiReferencias } from "../../api";
+import { pilhaDeDesfazer } from "../../estado/desfazer";
+import { naBiblioteca, useReferencias, useReferenciasStore } from "../../estado/referencias";
 import { mostrarAviso } from "../menu/Avisos";
-import { pilhaDeDesfazer } from "../menu/desfazer";
-import { naBiblioteca, recarregarBiblioteca, useBiblioteca } from "./biblioteca";
 
 /**
  * O que acontece com cada imagem do pedido nesta visita: guardando, falhou, ou guardada agora (com a entrada do ⌘Z,
@@ -26,7 +26,7 @@ async function guardar(chave: string) {
   mudar(chave, { tipo: "guardando" });
   try {
     const r = await apiImagensDoPedido.guardar(chave);
-    await recarregarBiblioteca();
+    await useReferenciasStore.getState().carregar();
     // Outra pessoa, ou outro clique, guardou antes: a imagem aparece como já na Biblioteca, sem Desfazer.
     if (!r.criada) return mudar(chave, null);
     const desfazer = pilhaDeDesfazer.empilhar(async () => {
@@ -37,7 +37,7 @@ async function guardar(chave: string) {
       } catch (e) {
         mostrarAviso({ tipo: "erro", texto: `Não deu para tirar a imagem da Biblioteca. ${(e as Error).message}` });
       }
-      await recarregarBiblioteca();
+      await useReferenciasStore.getState().carregar();
       mudar(chave, null);
     });
     mudar(chave, { tipo: "guardada", desfazer });
@@ -53,7 +53,7 @@ export function useGuardar(chave: string) {
     (o) => (ouvintes.add(o), () => ouvintes.delete(o)),
     () => versao,
   );
-  const carga = useBiblioteca();
+  const carga = useReferencias();
   const local = locais.get(chave);
   // Desfeita pelo ⌘Z, a entrada sai da pilha: a cápsula não oferece mais um Desfazer que não faz nada.
   const viva = local?.tipo === "guardada" && pilhaDeDesfazer.contem(local.desfazer);

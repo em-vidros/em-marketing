@@ -1,19 +1,9 @@
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
-import { apiReferencias, useApi, type ReferenciaDaApi } from "../api";
+import { useImperativeHandle, useRef, type Ref } from "react";
+import { apiReferencias } from "../api";
+import { ACEITOS, useReferencias, useReferenciasStore } from "../estado/referencias";
 import { Falha } from "./Falha";
-import { mostrarAviso } from "./menu/Avisos";
-import { pilhaDeDesfazer } from "./menu/desfazer";
 import { BotaoReferencia } from "./referencias/BotaoReferencia";
 import { imagensDe } from "./referencias/soltas";
-
-/** Os mesmos limites do POST /api/referencias, checados antes para o erro sair na hora. */
-const ACEITOS = ["image/png", "image/jpeg", "image/webp"];
-const MAXIMO = 10 * 1024 * 1024;
-
-interface Enviando {
-  id: number;
-  url: string;
-}
 
 /** Quem cola ou solta imagens na Biblioteca entrega aqui as que a pessoa marcou como referência. */
 export interface EnvioDeReferencias {
@@ -25,54 +15,16 @@ export interface EnvioDeReferencias {
  * se a imagem é referência ou peça pronta. A IA lê cada imagem ao receber; o Chefe usa essas leituras.
  */
 export function Referencias({ ref, soltando }: { ref?: Ref<EnvioDeReferencias>; soltando: boolean }) {
-  const [carga, recarregar] = useApi<ReferenciaDaApi[]>("/api/referencias");
-  const [enviando, setEnviando] = useState<Enviando[]>([]);
-  const [removidas, setRemovidas] = useState<ReadonlySet<string>>(new Set());
+  const carga = useReferencias();
+  const enviando = useReferenciasStore((s) => s.enviando);
+  const carregar = useReferenciasStore((s) => s.carregar);
+  const enviar = useReferenciasStore((s) => s.enviar);
+  const remover = useReferenciasStore((s) => s.remover);
   const seletor = useRef<HTMLInputElement>(null);
-  const proximo = useRef(0);
 
-  async function receber(arquivos: File[]) {
-    for (const arquivo of arquivos) {
-      if (!ACEITOS.includes(arquivo.type)) {
-        mostrarAviso({ tipo: "erro", texto: `${arquivo.name || "A imagem"} não entrou: a referência precisa ser PNG, JPEG ou WebP.` });
-        continue;
-      }
-      if (arquivo.size > MAXIMO) {
-        mostrarAviso({ tipo: "erro", texto: `${arquivo.name || "A imagem"} não entrou: passa de 10 MB.` });
-        continue;
-      }
-      const item = { id: proximo.current++, url: URL.createObjectURL(arquivo) };
-      setEnviando((e) => [item, ...e]);
-      apiReferencias
-        .enviar(arquivo)
-        .then(recarregar)
-        .catch((e: Error) => mostrarAviso({ tipo: "erro", texto: `Não deu para guardar a referência. ${e.message}` }))
-        .finally(() => {
-          setEnviando((e) => e.filter((x) => x.id !== item.id));
-          URL.revokeObjectURL(item.url);
-        });
-    }
-  }
-  useImperativeHandle(ref, () => ({ receber: (arquivos) => void receber(arquivos) }));
+  useImperativeHandle(ref, () => ({ receber: (arquivos) => enviar(arquivos) }), [enviar]);
 
-  async function remover(r: ReferenciaDaApi) {
-    setRemovidas((s) => new Set(s).add(r.id));
-    try {
-      await apiReferencias.remover(r.id);
-    } catch (e) {
-      setRemovidas((s) => new Set([...s].filter((id) => id !== r.id)));
-      mostrarAviso({ tipo: "erro", texto: `Não deu para remover a referência. ${(e as Error).message}` });
-      return;
-    }
-    const chave = pilhaDeDesfazer.empilhar(async () => {
-      await apiReferencias.restaurar(r.id);
-      setRemovidas((s) => new Set([...s].filter((id) => id !== r.id)));
-      recarregar();
-    });
-    mostrarAviso({ tipo: "desfazivel", chave, texto: "Referência removida." });
-  }
-
-  const lista = carga.estado === "pronto" ? carga.dados.filter((r) => !removidas.has(r.id)) : [];
+  const lista = carga.estado === "pronto" ? carga.dados : [];
 
   return (
     <section aria-labelledby="titulo-referencias" className="flex flex-col gap-3">
@@ -88,7 +40,7 @@ export function Referencias({ ref, soltando }: { ref?: Ref<EnvioDeReferencias>; 
           multiple
           hidden
           onChange={(e) => {
-            void receber(imagensDe(e.currentTarget.files));
+            enviar(imagensDe(e.currentTarget.files));
             e.currentTarget.value = "";
           }}
         />
@@ -99,7 +51,7 @@ export function Referencias({ ref, soltando }: { ref?: Ref<EnvioDeReferencias>; 
       </p>
 
       {carga.estado === "erro" ? (
-        <Falha texto="Não deu para carregar as referências." erro={carga.erro} tentar={recarregar} />
+        <Falha texto="Não deu para carregar as referências." erro={carga.erro} tentar={() => void carregar()} />
       ) : (
         <div
           data-soltando={soltando || undefined}
@@ -139,6 +91,7 @@ export function Referencias({ ref, soltando }: { ref?: Ref<EnvioDeReferencias>; 
                   <button
                     type="button"
                     aria-label="Remover referência"
+                    title="Remover referência"
                     onClick={() => void remover(r)}
                     className="pressiona absolute top-1.5 right-1.5 flex size-7 cursor-pointer items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                   >

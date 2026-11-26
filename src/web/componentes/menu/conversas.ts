@@ -1,6 +1,6 @@
 import type { ConversaExcluida, MudancaConversa } from "../../../agent/conversas";
+import type { PilhaDeDesfazer } from "../../estado/desfazer";
 import type { Conversa } from "../../tipos";
-import type { PilhaDeDesfazer } from "./desfazer";
 
 /** O que a lista precisa do servidor. Injetado para os testes rodarem sem rede. */
 export interface ApiConversas {

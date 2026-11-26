@@ -18,7 +18,7 @@ import { Markdown } from "../componentes/Markdown";
 import { apiMensagens, criarApagarMensagem, type Historico, textoDaMensagem, tirarTurno } from "../componentes/mensagem/apagar";
 import { BlocoDaMensagem, EditorDeMensagem, TrocaDeEdicao } from "../componentes/mensagem/BlocoDaMensagem";
 import { mostrarAviso } from "../componentes/menu/Avisos";
-import { pilhaDeDesfazer } from "../componentes/menu/desfazer";
+import { pilhaDeDesfazer } from "../estado/desfazer";
 import { devolverFoco, PainelLateral } from "../componentes/PainelLateral";
 import { PainelTarefa } from "../componentes/PainelTarefa";
 import { ArtesDoPasso, Passos, trechosDe } from "../componentes/Passos";

@@ -1,11 +1,14 @@
-import { Download04Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, Download04Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 import type { ImagemDaBiblioteca } from "../../domain/biblioteca";
-import { useApi } from "../api";
+import { apiArtes, apiImagens, ErroDeApi, useApi } from "../api";
+import { pilhaDeDesfazer } from "../estado/desfazer";
+import type { PastaBiblioteca } from "../estado/url";
 import { aoClicarLink } from "../rota";
 import { useAbrirNoEditor } from "./EscolhaDeArtes";
 import { Falha } from "./Falha";
+import { mostrarAviso } from "./menu/Avisos";
 import { Segmentado } from "./Segmentado";
 import { dia } from "./peca";
 import { BotaoReferencia } from "./referencias/BotaoReferencia";
@@ -32,8 +35,7 @@ function detalheDa(i: ImagemDaBiblioteca): string {
 }
 
 const tituloDa = (i: ImagemDaBiblioteca) => i.titulo ?? "Imagem sem título";
-
-type Pasta = "todas" | "selecionadas" | "descartadas";
+const chaveDa = (i: ImagemDaBiblioteca) => `${i.origem}-${i.id}`;
 
 /** As pastas filtram pela escolha do post. As artes do estúdio e as opções ainda sem escolha só aparecem em Todas. */
 const PASTAS = {
@@ -48,20 +50,66 @@ const PASTAS = {
     cabe: (i: ImagemDaBiblioteca) => i.origem === "post" && i.pasta === "descartada",
     vazia: "Nenhuma imagem descartada. As variações que você não escolher vêm para cá.",
   },
-} satisfies Record<Pasta, { rotulo: string; cabe: (i: ImagemDaBiblioteca) => boolean; vazia: string }>;
+} satisfies Record<PastaBiblioteca, { rotulo: string; cabe: (i: ImagemDaBiblioteca) => boolean; vazia: string }>;
 
 const ORDEM_DAS_PASTAS = ["todas", "selecionadas", "descartadas"] as const;
 
-/** Toda imagem gerada, da equipe inteira, a mais nova primeiro, com os atalhos para editar e baixar. */
-export function ImagensGeradas({ busca }: { busca: string }) {
+/** Toda imagem gerada, da equipe inteira, a mais nova primeiro, com os atalhos para editar, baixar e apagar. */
+export function ImagensGeradas({
+  busca,
+  pasta,
+  setPasta,
+}: {
+  busca: string;
+  pasta: PastaBiblioteca;
+  setPasta: (pasta: PastaBiblioteca) => void;
+}) {
   const [carga, tentar] = useApi<ImagemDaBiblioteca[]>("/api/biblioteca", 60000);
   const [abrindo, abrirNoEditor] = useAbrirNoEditor();
   const [limite, setLimite] = useState(POR_VEZ);
-  const [pasta, setPasta] = useState<Pasta>("todas");
+  const [removidas, setRemovidas] = useState<ReadonlySet<string>>(new Set());
   const termo = normalizar(busca.trim());
-  const buscadas = carga.estado === "pronto" ? carga.dados.filter((i) => !termo || normalizar(tituloDa(i)).includes(termo)) : [];
+  const vivas = carga.estado === "pronto" ? carga.dados.filter((i) => !removidas.has(chaveDa(i))) : [];
+  const buscadas = vivas.filter((i) => !termo || normalizar(tituloDa(i)).includes(termo));
   const imagens = buscadas.filter(PASTAS[pasta].cabe);
   const abas = ORDEM_DAS_PASTAS.map((valor) => ({ valor, rotulo: PASTAS[valor].rotulo, contagem: buscadas.filter(PASTAS[valor].cabe).length }));
+
+  async function apagar(i: ImagemDaBiblioteca) {
+    const idItem = chaveDa(i);
+    const mostrar = () =>
+      setRemovidas((s) => {
+        const proximo = new Set(s);
+        proximo.delete(idItem);
+        return proximo;
+      });
+    setRemovidas((s) => new Set(s).add(idItem));
+    try {
+      if (i.origem === "post") {
+        await apiImagens.apagar(i.id);
+        const chave = pilhaDeDesfazer.empilhar(async () => {
+          await apiImagens.restaurar(i.id);
+          mostrar();
+          tentar();
+        });
+        mostrarAviso({ tipo: "desfazivel", chave, texto: "Imagem apagada." });
+      } else {
+        const apagada = await apiArtes.apagar(i.id);
+        const chave = pilhaDeDesfazer.empilhar(async () => {
+          await apiArtes.restaurar(apagada);
+          mostrar();
+          tentar();
+        });
+        mostrarAviso({ tipo: "desfazivel", chave, texto: "Arte apagada." });
+      }
+    } catch (e) {
+      mostrar();
+      const mensagem = e instanceof Error ? e.message : "Algo deu errado.";
+      mostrarAviso({
+        tipo: "erro",
+        texto: e instanceof ErroDeApi && e.status === 409 ? mensagem : `Não deu para apagar a ${i.origem === "post" ? "imagem" : "arte"}. ${mensagem}`,
+      });
+    }
+  }
 
   return (
     <section aria-labelledby="imagens" className="flex flex-col gap-4">
@@ -69,7 +117,7 @@ export function ImagensGeradas({ busca }: { busca: string }) {
         <h2 id="imagens" className="text-[15px] font-semibold">
           Imagens
         </h2>
-        {carga.estado === "pronto" && carga.dados.length > 0 && (
+        {carga.estado === "pronto" && vivas.length > 0 && (
           <Segmentado tipo="abas" rotulo="Pasta" opcoes={abas} valor={pasta} aoMudar={setPasta} idDoPainel="imagens-da-pasta" />
         )}
       </div>
@@ -78,7 +126,7 @@ export function ImagensGeradas({ busca }: { busca: string }) {
         <p className="text-tinta-3">Carregando…</p>
       ) : carga.estado === "erro" ? (
         <Falha texto="Não deu para carregar as imagens." erro={carga.erro} tentar={tentar} />
-      ) : carga.dados.length === 0 ? (
+      ) : vivas.length === 0 ? (
         <p className="py-4 text-tinta-3">Nenhuma imagem ainda. Toda arte que os bots gerarem fica guardada aqui, inclusive as variações que não foram escolhidas.</p>
       ) : imagens.length === 0 ? (
         <p className="py-4 text-tinta-3">{termo ? "Nenhuma imagem com essa busca." : PASTAS[pasta].vazia}</p>
@@ -89,7 +137,7 @@ export function ImagensGeradas({ busca }: { busca: string }) {
               const titulo = tituloDa(i);
               const editar = i.origem === "post" ? `/api/imagens/${i.id}/editar` : null;
               return (
-                <li key={`${i.origem}-${i.id}`} className="flex min-w-0 flex-col gap-2">
+                <li key={chaveDa(i)} className="flex min-w-0 flex-col gap-2">
                   <div className="editavel group/imagem relative overflow-hidden rounded-cartao">
                     <img
                       src={i.url}
@@ -127,6 +175,15 @@ export function ImagensGeradas({ busca }: { busca: string }) {
                       >
                         <HugeiconsIcon icon={Download04Icon} size={18} strokeWidth={1.75} aria-hidden="true" />
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => void apagar(i)}
+                        aria-label={`Apagar ${titulo}`}
+                        title="Apagar"
+                        className={`${acao} hover:text-erro`}
+                      >
+                        <HugeiconsIcon icon={Delete02Icon} size={18} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
                   <span className="line-clamp-2 text-sm/snug font-medium text-pretty [overflow-wrap:anywhere]">{titulo}</span>

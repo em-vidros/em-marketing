@@ -26,36 +26,20 @@ import {
 import type { ItemPauta, Lugar } from "../componentes/calendario/itens";
 import { Falha } from "../componentes/Falha";
 import { mostrarAviso } from "../componentes/menu/Avisos";
-import { pilhaDeDesfazer } from "../componentes/menu/desfazer";
 import { Dica } from "../componentes/menu/Teclas";
 import { Segmentado } from "../componentes/Segmentado";
+import { pilhaDeDesfazer } from "../estado/desfazer";
+import { usePreferencias, type VisaoCalendario } from "../estado/preferencias";
 import { navegar } from "../rota";
 import { useAtalho } from "../teclado/motor";
 
-type Visao = Extract<ViewType, "day" | "week" | "month">;
+type Visao = Extract<ViewType, VisaoCalendario>;
 
 const VISOES = [
   { valor: "day", rotulo: "Dia" },
   { valor: "week", rotulo: "Semana" },
   { valor: "month", rotulo: "Mês" },
 ] as const satisfies readonly { valor: Visao; rotulo: string }[];
-
-const CHAVE_VISAO = "calendario:visao";
-
-function lerVisao(): Visao {
-  try {
-    const v = localStorage.getItem(CHAVE_VISAO);
-    return VISOES.find((x) => x.valor === v)?.valor ?? "week";
-  } catch {
-    return "week";
-  }
-}
-
-function gravarVisao(v: Visao) {
-  try {
-    localStorage.setItem(CHAVE_VISAO, v);
-  } catch {}
-}
 
 const capitalizar = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const diaDaParede = (d: Date) => lugarDaParede(d, true).dia;
@@ -76,7 +60,8 @@ export function Calendario({ abrirMenu }: { abrirMenu: () => void }) {
   }, []);
   const [agenda] = useState(() => criarAgenda(apiCalendario, mostrarAviso, pilhaDeDesfazer));
   const leitura = useSyncExternalStore(agenda.assinar, agenda.ler);
-  const [visao, setVisao] = useState<Visao>(lerVisao);
+  const visao = usePreferencias((s) => s.visaoCalendario);
+  const setVisao = usePreferencias((s) => s.setVisaoCalendario);
   const [rascunho, setRascunho] = useState<Rascunho | null>(null);
 
   const eventos = useMemo(() => {
@@ -134,7 +119,6 @@ export function Calendario({ abrirMenu }: { abrirMenu: () => void }) {
       onViewChange={(v) => {
         const nova = VISOES.find((x) => x.valor === v)?.valor ?? "week";
         setVisao(nova);
-        gravarVisao(nova);
       }}
       locale={ptBR}
       hourCycle={24}

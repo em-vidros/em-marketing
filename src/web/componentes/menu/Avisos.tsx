@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast, Toaster } from "sonner";
+import { pilhaDeDesfazer } from "../../estado/desfazer";
 import type { Aviso } from "./conversas";
-import { pilhaDeDesfazer } from "./desfazer";
 import { Teclas } from "./Teclas";
 
 /** 8 s, o tempo do Grok para o desfazer de ocultar bot. */

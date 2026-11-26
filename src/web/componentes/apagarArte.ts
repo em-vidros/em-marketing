@@ -1,6 +1,6 @@
 import { apiArtes, type ArteDaApi } from "../api";
+import { pilhaDeDesfazer } from "../estado/desfazer";
 import { mostrarAviso } from "./menu/Avisos";
-import { pilhaDeDesfazer } from "./menu/desfazer";
 
 /**
  * Apaga a arte e deixa o desfazer na pilha do app, que o aviso e o ⌘Z consomem. `aoDesfazer` roda depois que a arte
