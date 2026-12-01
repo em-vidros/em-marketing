@@ -73,8 +73,12 @@ function noDaCamada(camada: Camada, imagens: Map<string, string>): No {
   }
 }
 
-/** A arte pronta para baixar: a cena tratada no fundo e as camadas por cima, na ordem do array. */
-export async function renderizar({ formato, camadas: pedidas, ajustes }: Desenho, cena: Uint8Array, ler?: LerArquivo): Promise<Uint8Array<ArrayBuffer>> {
+/** A arte pronta para baixar, em PNG: a cena tratada no fundo e as camadas por cima, na ordem do array. */
+export async function renderizar(desenho: Desenho, cena: Uint8Array, ler?: LerArquivo): Promise<Uint8Array<ArrayBuffer>> {
+  return new Uint8Array((await desenhar(desenho, cena, ler)).asPng());
+}
+
+async function desenhar({ formato, camadas: pedidas, ajustes }: Desenho, cena: Uint8Array, ler?: LerArquivo) {
   const { largura, altura } = FORMATOS[formato];
   const [fundo, { fontes, camadas }] = await Promise.all([tratarCena(cena, ajustes, largura, altura), fontesDoCatalogo(pedidas)]);
 
@@ -95,7 +99,7 @@ export async function renderizar({ formato, camadas: pedidas, ajustes }: Desenho
     },
   };
   const svg = await satori(raiz as Parameters<typeof satori>[0], { width: largura, height: altura, fonts: [...fontesDaMarca, ...fontes] });
-  return new Uint8Array(new Resvg(svg, { fitTo: { mode: "original" }, font: { loadSystemFonts: false } }).render().asPng());
+  return new Resvg(svg, { fitTo: { mode: "original" }, font: { loadSystemFonts: false } }).render();
 }
 
 /**
@@ -122,8 +126,11 @@ async function fontesDoCatalogo(camadas: Camada[]): Promise<{ fontes: FonteDoSat
  * perto: 1080×1920 em RGB cru já são 6,2 MB, e o JPEG fica bem abaixo disso.
  */
 export async function renderizarJpeg(desenho: Desenho, cena: Uint8Array, ler?: LerArquivo): Promise<Uint8Array> {
-  const png = await renderizar(desenho, cena, ler);
-  return new Uint8Array(await sharp(png).toColorspace("srgb").jpeg({ quality: 90, mozjpeg: true }).toBuffer());
+  // Os pixels vão direto ao sharp, sem codificar e decodificar um PNG no meio. O fundo da arte é opaco, então o RGBA
+  // pré-multiplicado do resvg é o mesmo RGBA do PNG.
+  const imagem = await desenhar(desenho, cena, ler);
+  const raw = { width: imagem.width, height: imagem.height, channels: 4 } as const;
+  return new Uint8Array(await sharp(imagem.pixels, { raw }).toColorspace("srgb").jpeg({ quality: 90, mozjpeg: true }).toBuffer());
 }
 
 type Imagem = ReturnType<typeof sharp>;
