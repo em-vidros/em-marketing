@@ -97,7 +97,7 @@ describe("toda linha ativa da fila aponta para uma fonte viva", () => {
     const pecaId = await pecaDeFeed();
     const id = await filaId({ fonte: { tipo: "peca", pecaId }, midia: "IMAGE", publicaEm: AMANHA });
     expect(await cancelar(id)).toEqual({ ok: true });
-    expect(await removerPecaPronta(estudio.banco, pecaId)).toBe("removida");
+    expect(await removerPecaPronta(pecaId)).toBe("removida");
 
     expect(await restaurar(id)).toMatchObject({ ok: false, status: 409 });
     expect(await ativasSemFonte([pecaId])).toEqual([]);
@@ -105,7 +105,7 @@ describe("toda linha ativa da fila aponta para uma fonte viva", () => {
 
   test("agendar e remover a mesma peça pronta ao mesmo tempo não deixa a peça removida agendada", async () => {
     const pecaId = await pecaDeFeed();
-    const [agendada, removida] = await Promise.all([agendar(estudio, { fonte: { tipo: "peca", pecaId }, midia: "IMAGE", publicaEm: AMANHA }), removerPecaPronta(estudio.banco, pecaId)]);
+    const [agendada, removida] = await Promise.all([agendar(estudio, { fonte: { tipo: "peca", pecaId }, midia: "IMAGE", publicaEm: AMANHA }), removerPecaPronta(pecaId)]);
 
     expect(await ativasSemFonte([pecaId])).toEqual([]);
     expect([agendada.ok, removida === "removida"]).not.toEqual([true, true]);
@@ -161,10 +161,12 @@ describe("cada fonte tem no máximo um agendamento ativo ou uma publicação por
             if (r.ok) linhas.push(r.filaId);
             return r;
           }
-          const linha = linhas[o.linha % Math.max(linhas.length, 1)];
-          if (o.tipo === "cancelar") return linha === undefined ? null : cancelar(linha);
-          if (o.tipo === "restaurar") return linha === undefined ? null : restaurar(linha);
-          if (o.alvo === "peca") return o.tipo === "tirar" ? removerPecaPronta(estudio.banco, pecaId) : restaurarPecaPronta(estudio.banco, pecaId);
+          if ("linha" in o) {
+            const linha = linhas[o.linha % Math.max(linhas.length, 1)];
+            if (linha === undefined) return null;
+            return o.tipo === "cancelar" ? cancelar(linha) : restaurar(linha);
+          }
+          if (o.alvo === "peca") return o.tipo === "tirar" ? removerPecaPronta(pecaId) : restaurarPecaPronta(estudio.banco, pecaId);
           if (o.tipo === "devolver") return apagada && restaurarArte(estudio.banco, apagada);
           const r = await apagarArte(estudio.banco, arteId);
           if (r && "arte" in r) apagada = r.arte;
@@ -256,8 +258,10 @@ describe("o tick da fila", () => {
     globalThis.fetch = original;
     expect((await statusDa(id)).status).toBe("publishing");
 
+    // Outras linhas da suíte vencem nesta hora; elas saem pela Meta falsa, nunca pela de verdade.
     setSystemTime(new Date(AMANHA + 60 * 60_000));
-    await tickDaFila();
+    const grafo = grafoFalso();
+    await tickDaFila().finally(grafo.restaurar);
 
     expect(await statusDa(id)).toEqual({ status: "failed", error: expect.stringContaining("interrompida") });
     setSystemTime();

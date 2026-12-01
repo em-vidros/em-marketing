@@ -1,10 +1,10 @@
 import { gravarArquivo } from "../armazem";
 import { colunasDaFonte, emOrdem, fonteDa, isoDoUtc, primeira, utcDe, urlDaMidia, type ColunasDaFonte, type Fonte, type Pilar, type StatusFila, type TipoMidia } from "../db";
-import { cancelQueueItem, enqueue, type PecaDaFila } from "../domain/scheduler";
+import { cancelQueueItem, enqueue, naTravaDaFila, type PecaDaFila } from "../domain/scheduler";
 import type { Arquivos } from "../v2/arquivos";
 import { pegarArte, type ResumoDaArte } from "../v2/artes";
 import { listarPecasProntas, pegarPecaPronta } from "../v2/pecas-prontas";
-import { q, transacao, type Banco } from "../v2/banco";
+import { q, type Banco } from "../v2/banco";
 import type { Formato } from "../v2/camadas";
 import { renderizarJpeg } from "../v2/render";
 import { tituloDoPost, type ItemAgendado } from "./calendario";
@@ -55,15 +55,31 @@ async function recusaSeOcupada(fonte: Fonte, midia: TipoMidia): Promise<RecusaDa
   return ocupada.length ? recusa(409, `${nomeDa(fonte)} já tem ${NOME_DA_MIDIA[midia]} agendado ou publicado.`) : null;
 }
 
+const SEM_FONTE: Record<Fonte["tipo"], string> = {
+  post: "Este post não existe mais.",
+  arte: "Esta arte foi apagada. Restaure a arte antes de agendar.",
+  peca: "Esta peça pronta foi removida da Biblioteca. Restaure a peça antes de agendar.",
+};
+
+/** A fila não publica uma arte apagada nem uma peça removida. Roda sob naTravaDaFila, a mesma de apagar e remover. */
+async function recusaSeSemFonte(fonte: Fonte): Promise<RecusaDaFila | null> {
+  const viva =
+    fonte.tipo === "post"
+      ? q`SELECT 1 FROM posts WHERE id = ${fonte.postId}`
+      : fonte.tipo === "arte"
+        ? q`SELECT 1 FROM artes WHERE id::text = ${fonte.arteId}`
+        : q`SELECT 1 FROM pecas_prontas WHERE id::text = ${fonte.pecaId} AND removida_em IS NULL`;
+  return (await viva).length > 0 ? null : recusa(409, SEM_FONTE[fonte.tipo]);
+}
+
 /**
- * Confere de novo e grava numa transação só, sob uma trava da fila: dois pedidos ao mesmo tempo,
- * no mesmo servidor ou em dois, não agendam a mesma mídia duas vezes.
+ * Confere de novo e grava sob a trava da fila: dois pedidos ao mesmo tempo, no mesmo servidor ou em dois,
+ * não agendam a mesma mídia duas vezes, e uma fonte apagada no meio do agendamento não entra.
  */
 function enfileirarSeLivre(peca: PecaDaFila, publicaEm: number): Promise<{ ok: true; filaId: number } | RecusaDaFila> {
-  return transacao(async () => {
-    await q`SELECT pg_advisory_xact_lock(4208)`;
-    const ocupada = await recusaSeOcupada(peca.fonte, peca.midia);
-    return ocupada ?? { ok: true, filaId: await enqueue(peca, utcDe(publicaEm)) };
+  return naTravaDaFila(async () => {
+    const recusada = (await recusaSeSemFonte(peca.fonte)) ?? (await recusaSeOcupada(peca.fonte, peca.midia));
+    return recusada ?? { ok: true, filaId: await enqueue(peca, utcDe(publicaEm)) };
   });
 }
 
@@ -227,25 +243,29 @@ async function recusaParaVoltar(fonte: Fonte, midia: TipoMidia): Promise<RecusaD
 
 /**
  * Desfaz o cancelar. Uma falha dispensada volta a ser falha, sem tentar de novo. Um pendente
- * cancelado volta enquanto o horário não passou, com as mesmas regras de agendar. Restaurar um
- * pendente não muda nada.
+ * cancelado volta enquanto o horário não passou, com as mesmas regras e a mesma trava de agendar.
+ * Restaurar um pendente não muda nada.
  */
-export async function restaurar(filaId: number, agora = Date.now()): Promise<{ ok: true } | RecusaDaFila> {
-  const linha = await linhaDaFila(filaId);
-  if (!linha) return NAO_ENCONTRADO;
-  if (linha.status === "cancelled" && linha.error !== null) {
-    await q`UPDATE queue SET status = 'failed' WHERE id = ${filaId} AND status = 'cancelled'`;
+export function restaurar(filaId: number, agora = Date.now()): Promise<{ ok: true } | RecusaDaFila> {
+  return naTravaDaFila(async () => {
+    const linha = await linhaDaFila(filaId);
+    if (!linha) return NAO_ENCONTRADO;
+    if (linha.status === "cancelled" && linha.error !== null) {
+      await q`UPDATE queue SET status = 'failed' WHERE id = ${filaId} AND status = 'cancelled'`;
+      return { ok: true };
+    }
+
+    if (linha.status === "pending") return { ok: true };
+    if (linha.status !== "cancelled") return recusa(409, `Só dá para restaurar um agendamento cancelado. Este está ${NOME_DO_STATUS[linha.status]}.`);
+    if (Date.parse(isoDoUtc(linha.publish_at)) <= agora) return recusa(400, "O horário deste agendamento já passou. Agende de novo com um horário no futuro.");
+
+    const fonte = fonteDa(linha);
+    const recusada = (await recusaSeSemFonte(fonte)) ?? (await recusaParaVoltar(fonte, linha.media_type));
+    if (recusada) return recusada;
+
+    await q`UPDATE queue SET status = 'pending' WHERE id = ${filaId} AND status = 'cancelled'`;
     return { ok: true };
-  }
-
-  if (linha.status === "pending") return { ok: true };
-  if (linha.status !== "cancelled") return recusa(409, `Só dá para restaurar um agendamento cancelado. Este está ${NOME_DO_STATUS[linha.status]}.`);
-  if (Date.parse(isoDoUtc(linha.publish_at)) <= agora) return recusa(400, "O horário deste agendamento já passou. Agende de novo com um horário no futuro.");
-  const recusada = await recusaParaVoltar(fonteDa(linha), linha.media_type);
-  if (recusada) return recusada;
-
-  await q`UPDATE queue SET status = 'pending' WHERE id = ${filaId} AND status = 'cancelled'`;
-  return { ok: true };
+  });
 }
 
 /** GET /api/prontos: o que dá para agendar agora, de qualquer fonte, e em quais mídias. */

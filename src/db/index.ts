@@ -151,6 +151,8 @@ export async function criarTabelas(): Promise<void> {
     // "exatamente uma das três"; queue_check e publicacoes_check são os nomes que o Postgres deu ao CHECK sem nome.
     await q`ALTER TABLE queue ADD COLUMN IF NOT EXISTS peca_id text`;
     await q`ALTER TABLE publicacoes ADD COLUMN IF NOT EXISTS peca_id text`;
+    // Quando o tick pegou a linha, em epoch ms. Uma linha em publishing há tempo demais é de um processo que morreu (domain/scheduler).
+    await q`ALTER TABLE queue ADD COLUMN IF NOT EXISTS publicando_desde double precision`;
     await q`ALTER TABLE queue DROP CONSTRAINT IF EXISTS queue_check`;
     await q`ALTER TABLE publicacoes DROP CONSTRAINT IF EXISTS publicacoes_check`;
     if (!(await primeira(q`SELECT 1 FROM pg_constraint WHERE conname = 'queue_uma_fonte'`)))

@@ -166,7 +166,7 @@ export function criarApi(estudio: Estudio, usuarioDa: (req: Request) => Promise<
   });
 
   api.delete("/pecas-prontas/:id", async (c) => {
-    const r = await removerPecaPronta(banco, c.req.param("id"));
+    const r = await removerPecaPronta(c.req.param("id"));
     if (r === "removida") return c.body(null, 204);
     if (r === "nao-existe") return c.json(erro("Não encontrado."), 404);
     return c.json(erro(`A peça está agendada para ${r.agendadaPara}. Cancele o agendamento no calendário antes de remover.`), 409);
