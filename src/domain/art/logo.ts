@@ -34,8 +34,11 @@ const MEDIDAS = {
   stories: { largura: 210, margem: 80, base: 360 },
 } as const;
 
+// Os SVGs da logo e do selo não têm texto. Sem isto, cada `new Resvg` varre as fontes do sistema: 250 a 350 ms no macOS.
+const SEM_FONTES = { loadSystemFonts: false } as const;
+
 const rasterizar = (variante: keyof typeof SVG, largura: number) =>
-  new Resvg(SVG[variante], { fitTo: { mode: "width", value: largura } }).render().asPng();
+  new Resvg(SVG[variante], { fitTo: { mode: "width", value: largura }, font: SEM_FONTES }).render().asPng();
 
 /** Luminância média de 0 a 1 de um retângulo da arte. A conta é no pixel: `stats()` ignora o `extract()` encadeado. */
 async function luminancia(img: Buffer, area: { left: number; top: number; width: number; height: number }): Promise<number> {
@@ -67,7 +70,7 @@ export async function aplicarLogo(jpeg: Buffer, formato: "feed" | "stories", can
   const seloLeft = Math.min(Math.max(left - padding, 16), width - w - 16);
   const seloTop = Math.min(top - padding, height - h - 16);
   return colar(jpeg, [
-    { input: new Resvg(selo).render().asPng(), left: seloLeft, top: seloTop },
+    { input: new Resvg(selo, { font: SEM_FONTES }).render().asPng(), left: seloLeft, top: seloTop },
     { input: rasterizar("branca", m.largura), left: seloLeft + padding, top: seloTop + padding },
   ]);
 }
