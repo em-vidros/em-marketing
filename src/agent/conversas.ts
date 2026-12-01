@@ -212,8 +212,8 @@ async function trocarMensagens(id: string, mensagens: UIMessage[]): Promise<void
 /**
  * Só um turno do bot por conversa, em qualquer instância da Vercel. O turno grava o histórico inteiro quando
  * termina; uma mensagem apagada ou editada no meio dele voltaria nessa gravação.
- * O aluguel dura mais que os 300 s que a função pode rodar: uma instância que morre sem soltar a conversa
- * deixa de travá-la quando ele vence.
+ * O vigia renova o aluguel enquanto o turno vive, por mais que ele dure. Um processo que morre sem soltar
+ * a conversa para de renovar, e ela se solta quando o aluguel vence.
  */
 const ALUGUEL_MS = 330_000;
 const VIGIA_MS = 1000;
@@ -245,19 +245,34 @@ export async function comecarTurno(id: string): Promise<Turno | null> {
   }
 }
 
-function vigiar(id: string, ate: number): Turno {
+/** `ate` é o fim do aluguel e também a marca do turno: renovar troca a marca, e terminar espera a renovação em curso para soltar a certa. */
+function vigiar(id: string, primeiroAte: number): Turno {
   const parar = new AbortController();
+  let ate = primeiroAte;
+  let renovacao: Promise<void> | null = null;
+
+  const renovar = (agora: number) => {
+    const novo = agora + ALUGUEL_MS;
+    renovacao = q`UPDATE conversas SET turno_ate = ${novo} WHERE id = ${id} AND turno_ate = ${ate} RETURNING id`
+      .then((renovada) => void (renovada.length > 0 && (ate = novo)), () => {})
+      .finally(() => void (renovacao = null));
+  };
+
   const vigia = setInterval(() => {
     // Uma leitura que falha não para o turno; a próxima tenta de novo.
     primeira(q`SELECT 1 FROM conversas WHERE id = ${id} AND turno_ate = ${ate} AND parar_em IS NOT NULL`).then(
       (parado) => parado && parar.abort(),
       () => {},
     );
+    const agora = Date.now();
+    if (!renovacao && ate - agora < ALUGUEL_MS / 2) renovar(agora);
   }, VIGIA_MS);
+
   return {
     sinal: parar.signal,
     async terminar() {
       clearInterval(vigia);
+      await renovacao;
       await q`UPDATE conversas SET turno_ate = NULL, parar_em = NULL WHERE id = ${id} AND turno_ate = ${ate}`;
     },
   };
