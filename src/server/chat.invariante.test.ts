@@ -71,6 +71,9 @@ test("um turno que passa do aluguel continua dono da conversa, e a mensagem acei
   portao.resolve();
   await longo.text();
   await quando(async () => (await turnoAte()) === 0);
+  // O relógio falso data o custo do turno 400 s no futuro; a linha fica para o saldo de outro arquivo se não sair aqui.
+  await quando(async () => ((await q<{ n: number }>`SELECT count(*)::int AS n FROM uso_api WHERE conversa = ${id}`)[0]?.n ?? 0) >= (aceita ? 2 : 1));
+  await q`DELETE FROM uso_api WHERE conversa = ${id}`;
   const ids = (await mensagensDaConversa(id)).map((m) => m.id);
 
   expect(ids).toContain("u1");
