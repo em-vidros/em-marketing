@@ -31,8 +31,9 @@ import { recarregarBots, useEquipe } from "../bots";
 import { Chevron } from "../componentes/ia/Raciocinio";
 import { Check } from "../componentes/Passos";
 import { estadoDe, type EstadoBot, type EstadosDaEquipe } from "../equipe";
-import { criarEscolhaDoBot, criarTransporte, type EscolhaDoBot } from "../escolhaDoBot";
+import { criarEscolhaDoBot, type EscolhaDoBot } from "../escolhaDoBot";
 import { navegar } from "../rota";
+import { criarTransporte } from "../transporte";
 import { ehCampo, executar, useAtalho } from "../teclado/motor";
 import { type BotId, botDaDelegacao, ehAprovacao, ehDelegacao, mudaAEquipe, type ConversaComMensagens, type Mensagem, type Parte, type ParteDelegacao, type Passo, type Pessoa } from "../tipos";
 

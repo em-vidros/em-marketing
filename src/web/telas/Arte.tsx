@@ -1,6 +1,6 @@
 import { Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Edicao } from "../../v2/artes";
 import { FORMATOS } from "../../v2/camadas";
 import { apiArtes, ErroDeApi, useApi, type ArteDaApi } from "../api";
@@ -9,6 +9,7 @@ import { BotaoMenu } from "../componentes/BotaoMenu";
 import { Falha } from "../componentes/Falha";
 import { Dica } from "../componentes/menu/Teclas";
 import { aoClicarLink, navegar } from "../rota";
+import { sobDemanda } from "../sobDemanda";
 import type { AtalhoId } from "../teclado/atalhos";
 import { useAtalhosDoEditor } from "./arte/atalhosDoEditor";
 import { BarraDeContexto } from "./arte/BarraDeContexto";
@@ -24,34 +25,7 @@ import { useEditor, type Painel } from "./arte/useEditor";
 const tituloDa = (arte: ArteDaApi) => arte.camadas.find((c) => c.tipo === "texto")?.texto ?? "Arte sem texto";
 
 // O Leafer só baixa quando uma arte abre.
-const Tela = lazy(() =>
-  import("./arte/Tela").then((modulo) => {
-    guardar(() => sessionStorage.removeItem(CHAVE_DA_RECARGA));
-    return modulo;
-  }, recarregarUmaVez),
-);
-
-const CHAVE_DA_RECARGA = "arte:recarregou-por-chunk";
-
-const guardar = (acao: () => void) => {
-  try {
-    acao();
-  } catch {}
-};
-
-/**
- * Depois de um deploy, uma aba aberta antes dele pede um chunk que não existe mais. Recarregar uma vez traz o
- * index.html novo; se falhar de novo, o erro vai para o LimiteDeErro.
- */
-function recarregarUmaVez(erro: unknown): never {
-  let jaRecarregou = true;
-  guardar(() => (jaRecarregou = sessionStorage.getItem(CHAVE_DA_RECARGA) === "1"));
-  if (!jaRecarregou) {
-    guardar(() => sessionStorage.setItem(CHAVE_DA_RECARGA, "1"));
-    location.reload();
-  }
-  throw erro;
-}
+const Tela = sobDemanda(() => import("./arte/Tela").then((m) => m.default));
 
 const ESPERA_PARA_GRAVAR = 450;
 

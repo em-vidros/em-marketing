@@ -1,5 +1,4 @@
-import { DefaultChatTransport } from "ai";
-import type { BotId, Mensagem } from "./tipos";
+import type { BotId } from "./tipos";
 
 /**
  * Qual bot responde uma conversa. Numa conversa nova dá para trocar até a primeira mensagem
@@ -37,16 +36,4 @@ export function criarEscolhaDoBot(inicial: BotId, { travada = false } = {}): Esc
       return () => ouvintes.delete(o);
     },
   };
-}
-
-/** O transporte do useChat: manda o bot da escolha e a trava no mesmo envio. */
-export function criarTransporte(escolha: EscolhaDoBot) {
-  return new DefaultChatTransport<Mensagem>({
-    api: "/api/chat",
-    // O servidor guarda o histórico e só lê a última mensagem.
-    prepareSendMessagesRequest: ({ id, messages, trigger, messageId }) => {
-      escolha.travar();
-      return { body: { id, botId: escolha.ler(), trigger, messageId, messages: messages.slice(-1) } };
-    },
-  });
 }

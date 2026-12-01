@@ -1,6 +1,7 @@
 import { Chat } from "@ai-sdk/react";
 import { afterEach, expect, test } from "bun:test";
-import { criarEscolhaDoBot, criarTransporte } from "./escolhaDoBot";
+import { criarEscolhaDoBot } from "./escolhaDoBot";
+import { criarTransporte } from "./transporte";
 import type { Mensagem } from "./tipos";
 
 const fetchOriginal = globalThis.fetch;

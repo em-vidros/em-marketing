@@ -1,20 +1,9 @@
 import { cp, mkdir, rm } from "node:fs/promises";
-import tailwind from "bun-plugin-tailwind";
+import { montarSite } from "./site";
 
 // Monta o site estático que a Vercel serve; a API roda em api/index.ts.
 await rm("dist", { recursive: true, force: true });
-const r = await Bun.build({
-  entrypoints: ["src/web/index.html"],
-  outdir: "dist",
-  // Caminho absoluto: em /c/:id um "./chunk.js" vira /c/chunk.js, que o rewrite da SPA responde com HTML.
-  publicPath: "/",
-  // O editor de arte (Leafer e mediabunny) vira um pedaço à parte, baixado só quando a tela de arte abre.
-  splitting: true,
-  minify: true,
-  sourcemap: "linked",
-  plugins: [tailwind],
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
-});
+const r = await montarSite("dist");
 if (!r.success) {
   for (const log of r.logs) console.error(log);
   process.exit(1);
