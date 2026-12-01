@@ -4,6 +4,7 @@ import { abrirConversaDoUsuario } from "../agent/conversas";
 import { gravarArquivo } from "../armazem";
 import { urlDaMidia } from "../db";
 import { escreverLegenda } from "../domain/caption";
+import { naTravaDaFila } from "../domain/scheduler";
 import type { Problema } from "../domain/brand/validate";
 import { PIXELS_MAXIMOS } from "./arquivos";
 import { q, type Banco } from "./banco";
@@ -82,15 +83,20 @@ const horaDaFila = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "sh
 
 /**
  * Remover só marca a data, para o desfazer trazer de volta. Remover de novo não muda a data.
- * Uma peça na fila não sai: ela sumiria da Biblioteca e ainda seria publicada na hora marcada.
+ * Uma peça na fila não sai: ela sumiria da Biblioteca e ainda seria publicada na hora marcada. A trava
+ * da fila impede um agendamento de entrar entre a conferência e a remoção.
  */
-export async function removerPecaPronta(banco: Banco, id: string): Promise<"removida" | "nao-existe" | { agendadaPara: string }> {
-  const [existe] = await banco.select({ removidaEm: pecasProntas.removidaEm }).from(pecasProntas).where(eq(pecasProntas.id, id));
-  if (!existe) return "nao-existe";
-  const [naFila] = await q<{ publish_at: string }>`SELECT publish_at FROM queue WHERE peca_id = ${id} AND status IN ('pending', 'publishing') ORDER BY publish_at LIMIT 1`;
-  if (naFila) return { agendadaPara: horaDaFila.format(new Date(`${naFila.publish_at.replace(" ", "T")}Z`)).replace(".", "") };
-  if (!existe.removidaEm) await banco.update(pecasProntas).set({ removidaEm: new Date() }).where(eq(pecasProntas.id, id));
-  return "removida";
+export function removerPecaPronta(id: string): Promise<"removida" | "nao-existe" | { agendadaPara: string }> {
+  return naTravaDaFila(async () => {
+    const [existe] = await q`SELECT 1 FROM pecas_prontas WHERE id::text = ${id}`;
+    if (!existe) return "nao-existe";
+
+    const [naFila] = await q<{ publish_at: string }>`SELECT publish_at FROM queue WHERE peca_id = ${id} AND status IN ('pending', 'publishing') ORDER BY publish_at LIMIT 1`;
+    if (naFila) return { agendadaPara: horaDaFila.format(new Date(`${naFila.publish_at.replace(" ", "T")}Z`)).replace(".", "") };
+
+    await q`UPDATE pecas_prontas SET removida_em = now() WHERE id::text = ${id} AND removida_em IS NULL`;
+    return "removida";
+  });
 }
 
 export async function restaurarPecaPronta(banco: Banco, id: string): Promise<PecaProntaComImagem | null> {
