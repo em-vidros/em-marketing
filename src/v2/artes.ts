@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { naTravaDaFila } from "../domain/scheduler";
 import type { Arquivos } from "./arquivos";
-import { q, transacao, type Banco } from "./banco";
+import { q, type Banco } from "./banco";
 import { camadasIniciais, type Ajustes, type Camada, type Formato, type Plano } from "./camadas";
 import { camadasDaArte, pedidoEmTexto, temaDaCena, type PedidoDeArte } from "./campos";
 import { fotoEmCirculo } from "./foto";
@@ -165,13 +166,19 @@ export type Edicao = { camadas: Camada[]; ajustes: Ajustes };
 const naVersao = (base: Date) => sql`date_trunc('milliseconds', ${artes.atualizadaEm}) = ${base.toISOString()}::timestamptz`;
 
 /**
+ * A versão que toda gravação deixa: o relógio do banco, ou um milissegundo depois da atual quando ele não andou.
+ * Com o relógio do servidor, duas gravações no mesmo milissegundo davam a mesma versão e o 409 não pegava a segunda.
+ */
+const proximaVersao = sql`greatest(date_trunc('milliseconds', now()), date_trunc('milliseconds', ${artes.atualizadaEm}) + interval '1 millisecond')`;
+
+/**
  * Grava a edição. Com `base`, a versão que a pessoa estava editando, só grava se ninguém gravou
  * outra depois dela: duas pessoas na mesma arte não apagam o trabalho uma da outra em silêncio.
  */
 export async function gravarEdicao(banco: Banco, id: string, edicao: Edicao, base?: Date): Promise<{ arte: Arte } | { conflito: Arte } | null> {
   const [arte] = await banco
     .update(artes)
-    .set({ ...edicao, atualizadaEm: new Date() })
+    .set({ ...edicao, atualizadaEm: proximaVersao })
     .where(and(eq(artes.id, id), base && naVersao(base)))
     .returning();
   if (arte) return { arte };
@@ -195,7 +202,7 @@ export async function separarElementos({ banco, ia, arquivos }: Estudio, id: str
   const camadas = camadasDosElementos(elementos, atual.formato);
   const [arte] = await banco
     .update(artes)
-    .set({ cena, camadas, atualizadaEm: new Date() })
+    .set({ cena, camadas, atualizadaEm: proximaVersao })
     .where(and(eq(artes.id, id), naVersao(atual.atualizadaEm)))
     .returning();
   return arte ?? (await pegarArte(banco, id));
@@ -206,7 +213,7 @@ export async function novaCena({ banco, ia, arquivos }: Estudio, id: string): Pr
   const atual = await pegarArte(banco, id);
   if (!atual) return null;
   const cena = await arquivos.salvar(await ia.gerarCena(atual.promptDaCena, atual.formato), "jpg");
-  const [arte] = await banco.update(artes).set({ cena, atualizadaEm: new Date() }).where(eq(artes.id, id)).returning();
+  const [arte] = await banco.update(artes).set({ cena, atualizadaEm: proximaVersao }).where(eq(artes.id, id)).returning();
   return arte!;
 }
 
@@ -217,10 +224,8 @@ export async function novaCena({ banco, ia, arquivos }: Estudio, id: string): Pr
 export async function apagarArte(banco: Banco, id: string): Promise<{ arte: Arte } | { ocupada: string } | null> {
   const arte = await pegarArte(banco, id);
   if (!arte) return null;
-  // Dentro da transação só `q` fala com o banco: uma consulta do drizzle esperaria a transação acabar.
-  return transacao(async () => {
-    // A mesma trava da fila: agendar e apagar a mesma arte ao mesmo tempo não se cruzam.
-    await q`SELECT pg_advisory_xact_lock(4208)`;
+  // Dentro da trava só `q` fala com o banco: uma consulta do drizzle esperaria a transação acabar.
+  return naTravaDaFila(async () => {
     const emUso = await q`SELECT 1 FROM queue WHERE arte_id = ${id} AND status IN ('pending', 'publishing')
       UNION ALL SELECT 1 FROM publicacoes WHERE arte_id = ${id} LIMIT 1`;
     if (emUso.length) return { ocupada: "Esta arte está agendada ou já foi publicada. Cancele o agendamento antes de apagar." };

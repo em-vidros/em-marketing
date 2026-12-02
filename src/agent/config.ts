@@ -1,5 +1,5 @@
 import { primeira } from "../db";
-import { q } from "../v2/banco";
+import { q, transacao } from "../v2/banco";
 import { BOTS, ehBotFixo, ehMarketing, LIVRES, MARCA, SETOR_PADRAO, type BotFixo, type BotId, type Forma } from "./bots";
 import { contextoDeData, diaDe } from "./hoje";
 import { ehModelId, type ModelId } from "./models";
@@ -271,15 +271,21 @@ export async function versaoDoBot(botId: BotId, versaoId: number): Promise<Versa
 /**
  * Grava os campos mudados sobre a config em vigor. Se nada muda, não grava: repetir o mesmo
  * pedido não cria uma versão por clique. O modelo e as tools já chegam validados pela rota.
+ * Ler a config em vigor e gravar a nova ficam sob uma trava do bot: duas gravações ao mesmo tempo,
+ * cada uma com um campo, não desfazem o campo uma da outra.
  */
 export async function gravarVersao(botId: BotId, mudanca: Partial<Editavel>, autor: string): Promise<DetalheBot> {
-  const { base, config: atual } = await lerBot(botId);
-  const nova: Editavel = { ...atual, ...mudanca };
-  if (CAMPOS.every((c) => igual(nova[c], atual[c]))) return detalheDoBot(botId);
-  const [setor, regras, marca] = OPCIONAIS.map((c) => (igual(nova[c], base.padrao[c]) ? null : nova[c]));
-  await q`INSERT INTO versoes_bot (bot_id, nome, descricao, modelo, prompt, setor, regras, marca, tools, criada_em, autor)
-    VALUES (${botId}, ${nova.nome}, ${nova.descricao}, ${nova.modelo}, ${nova.prompt}, ${setor}, ${regras}, ${marca},
-      ${null}, ${Date.now()}, ${autor})`;
+  await transacao(async () => {
+    await q`SELECT pg_advisory_xact_lock(hashtext(${`versoes_bot:${botId}`}))`;
+    const { base, config: atual } = await lerBot(botId);
+    const nova: Editavel = { ...atual, ...mudanca };
+    if (CAMPOS.every((c) => igual(nova[c], atual[c]))) return;
+
+    const [setor, regras, marca] = OPCIONAIS.map((c) => (igual(nova[c], base.padrao[c]) ? null : nova[c]));
+    await q`INSERT INTO versoes_bot (bot_id, nome, descricao, modelo, prompt, setor, regras, marca, tools, criada_em, autor)
+      VALUES (${botId}, ${nova.nome}, ${nova.descricao}, ${nova.modelo}, ${nova.prompt}, ${setor}, ${regras}, ${marca},
+        ${null}, ${Date.now()}, ${autor})`;
+  });
   return detalheDoBot(botId);
 }
 
