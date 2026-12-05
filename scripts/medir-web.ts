@@ -83,10 +83,11 @@ const importadores = (pedaco: string) =>
  * importa a tela e a própria tela). `propria`: só o que é da tela, o que a troca de tela custa depois do primeiro carregamento.
  */
 const telas = pedacosJs
-  .filter(([, s]) => /src\/web\/telas\//.test(s.entryPoint ?? ""))
+  .filter(([p, s]) => s.entryPoint && p !== entrada)
   .map(([p, s]) => {
-    const tela = s.entryPoint!.replace(/^.*src\/web\/telas\//, "");
-    const antes = new Set([...inicial, ...(shell && tela !== "Entrar.tsx" ? fecho(shell) : []), ...importadores(p).flatMap((q) => [...fecho(q)])]);
+    const tela = s.entryPoint!.replace(/^.*(node_modules\/|src\/web\/(telas\/)?)/, "");
+    const comShell = shell && p !== shell && tela !== "Entrar.tsx";
+    const antes = new Set([...inicial, ...(comShell ? fecho(shell) : []), ...importadores(p).flatMap((q) => [...fecho(q)])]);
     const propria = fecho(p, antes);
     return { tela, frio: soma([...antes, ...propria]), propria: soma(propria), origem: porOrigem(propria) };
   });
