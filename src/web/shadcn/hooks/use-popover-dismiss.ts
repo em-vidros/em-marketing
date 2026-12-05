@@ -23,7 +23,7 @@ interface PopoverDismissOptions {
 }
 
 /** Spread on the panel, so the hook sees events from its React tree */
-export interface PopoverDismissHandlers {
+interface PopoverDismissHandlers {
   onPointerDownCapture: (e: React.PointerEvent) => void;
   onFocusCapture: (e: React.FocusEvent) => void;
 }

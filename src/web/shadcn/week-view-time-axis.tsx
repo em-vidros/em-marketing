@@ -6,13 +6,11 @@ import type { WeekViewTimeAxisProps } from "./week-view-types";
 /**
  * Column of hour labels beside the grid, using CSS Grid with the same rows
  * as the main grid for guaranteed alignment. One column (4rem), like the
- * time zone and all-day labels above it. `labels` replaces the slots' own
- * labels: the time grid draws a second axis for a second time zone.
+ * time zone and all-day labels above it.
  */
 export function WeekViewTimeAxis({
   hours,
   hourHeight,
-  labels,
   className,
 }: WeekViewTimeAxisProps) {
   return (
@@ -26,7 +24,7 @@ export function WeekViewTimeAxis({
       }}
     >
       {hours.map((hourSlot, index) => {
-        const label = labels ? labels[index] : hourSlot.label;
+        const label = hourSlot.label;
         return (
           <div
             key={hourSlot.hour}

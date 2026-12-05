@@ -17,7 +17,7 @@ import type {
  * State of an in-progress month-view event drag operation.
  * Simpler than the week-view drag state — only tracks day-level snapping.
  */
-export interface MonthDragState {
+interface MonthDragState {
   /** ID of the event being dragged */
   eventId: string;
   /** The original event being dragged */

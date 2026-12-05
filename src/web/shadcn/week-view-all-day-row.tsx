@@ -9,10 +9,12 @@ import { calculateAllDayEventRows } from "@/shadcn/lib/event-utils";
 import { AllDayEventItem } from "./calendar-event-item";
 import { useCalendarPopoverBoundary } from "./calendar-popover-context";
 import type {
-  CalendarEvent,
   EventItemPopoverProps,
   WeekViewAllDayRowProps,
 } from "./week-view-types";
+import type {
+  CalendarEvent,
+} from "./calendar-types";
 
 const ALL_DAY_EVENT_HEIGHT = 24;
 const ALL_DAY_ROW_GAP = 2;
@@ -27,19 +29,15 @@ export function WeekViewAllDayRow({
   onEventClick,
   selectedEventId,
   scrollStyle,
-  allDayResizeState,
-  onAllDayResizePointerDown,
+  allDayDragState,
+  onAllDayDragPointerDown,
   allDayScrollContentRef,
-  onEventChange,
   onContextMenuOpenChange,
-  showEventPopover,
-  onEventPopoverExpand,
   onEventPopoverClose,
   visibleStartIndex,
   visibleCount,
   dayColumnWidth,
   highlightedDate,
-  timeAxisWidth,
   className,
 }: WeekViewAllDayRowProps) {
   const allEventRows = calculateAllDayEventRows(allDayEvents, days);
@@ -62,8 +60,7 @@ export function WeekViewAllDayRow({
   const contentHeight =
     maxRow > 0 ? maxRow * (ALL_DAY_EVENT_HEIGHT + ALL_DAY_ROW_GAP) + 8 : 32;
 
-  const isMoveDrag =
-    allDayResizeState?.isResizing && allDayResizeState.edge === "move";
+  const isMoveDrag = allDayDragState?.isDragging;
 
   return (
     <div
@@ -73,12 +70,7 @@ export function WeekViewAllDayRow({
       )}
     >
       {/* All-day label, as wide as the time axis below it */}
-      <div
-        className="border-border text-muted-foreground flex w-16 flex-shrink-0 items-start justify-end border-r px-2 py-2 text-right text-xxs"
-        style={
-          timeAxisWidth === undefined ? undefined : { width: timeAxisWidth }
-        }
-      >
+      <div className="border-border text-muted-foreground flex w-16 flex-shrink-0 items-start justify-end border-r px-2 py-2 text-right text-xxs">
         Dia inteiro
       </div>
 
@@ -113,45 +105,25 @@ export function WeekViewAllDayRow({
             {/* Events */}
             <div className="relative py-1 px-0.5">
               {eventRows.map(({ event, startColumn, endColumn, row }) => {
-                const isBeingResized =
-                  allDayResizeState?.eventId === event.id &&
-                  allDayResizeState.isResizing;
+                // The ghost stays at the original columns while the event moves
                 const isBeingMoved =
-                  isBeingResized && allDayResizeState.edge === "move";
-
-                // For move: ghost stays at original, event renders at target
-                // For resize: event renders at target (current columns)
-                const displayStartColumn = isBeingResized
-                  ? isBeingMoved
-                    ? startColumn
-                    : allDayResizeState.currentStartColumn
-                  : startColumn;
-                const displayEndColumn = isBeingResized
-                  ? isBeingMoved
-                    ? endColumn
-                    : allDayResizeState.currentEndColumn
-                  : endColumn;
+                  allDayDragState?.eventId === event.id &&
+                  allDayDragState.isDragging;
 
                 return (
                   <AllDayEventRow
                     key={event.id}
                     event={event}
-                    startColumn={displayStartColumn}
-                    endColumn={displayEndColumn}
+                    startColumn={startColumn}
+                    endColumn={endColumn}
                     row={row}
                     totalColumns={days.length}
                     days={days}
                     onEventClick={onEventClick}
                     isSelected={event.id === selectedEventId}
-                    onAllDayResizePointerDown={onAllDayResizePointerDown}
-                    originalStartColumn={startColumn}
-                    originalEndColumn={endColumn}
-                    isBeingResized={isBeingResized}
+                    onAllDayDragPointerDown={onAllDayDragPointerDown}
                     isBeingMoved={isBeingMoved}
-                    onEventChange={onEventChange}
                     onContextMenuOpenChange={onContextMenuOpenChange}
-                    showEventPopover={showEventPopover}
-                    onEventPopoverExpand={onEventPopoverExpand}
                     onEventPopoverClose={onEventPopoverClose}
                     visibleStartIndex={visibleStartIndex}
                   />
@@ -162,14 +134,14 @@ export function WeekViewAllDayRow({
               {isMoveDrag &&
                 (() => {
                   const movedRow = eventRows.find(
-                    (r) => r.event.id === allDayResizeState.eventId,
+                    (r) => r.event.id === allDayDragState.eventId,
                   );
                   if (!movedRow) return null;
                   return (
                     <AllDayPlaceholderRow
                       event={movedRow.event}
-                      startColumn={allDayResizeState.currentStartColumn}
-                      endColumn={allDayResizeState.currentEndColumn}
+                      startColumn={allDayDragState.currentStartColumn}
+                      endColumn={allDayDragState.currentEndColumn}
                       row={movedRow.row}
                       totalColumns={days.length}
                     />
@@ -182,17 +154,17 @@ export function WeekViewAllDayRow({
 
       {/* Floating drag copy via portal */}
       {isMoveDrag &&
-        allDayResizeState.clientX != null &&
-        allDayResizeState.clientY != null &&
+        allDayDragState.clientX != null &&
+        allDayDragState.clientY != null &&
         (() => {
           const movedRow = eventRows.find(
-            (r) => r.event.id === allDayResizeState.eventId,
+            (r) => r.event.id === allDayDragState.eventId,
           );
           if (!movedRow) return null;
           const span = movedRow.endColumn - movedRow.startColumn + 1;
           const colWidthPx = dayColumnWidth ?? 100;
           const floatingWidth = span * colWidthPx;
-          const offsetX = allDayResizeState.cursorOffsetX ?? 0;
+          const offsetX = allDayDragState.cursorOffsetX ?? 0;
 
           return createPortal(
             <div
@@ -210,8 +182,8 @@ export function WeekViewAllDayRow({
               <div
                 style={{
                   position: "fixed",
-                  left: `${allDayResizeState.clientX - offsetX}px`,
-                  top: `${allDayResizeState.clientY - (allDayResizeState.cursorOffsetY ?? 12)}px`,
+                  left: `${allDayDragState.clientX - offsetX}px`,
+                  top: `${allDayDragState.clientY}px`,
                   width: `${floatingWidth}px`,
                 }}
               >
@@ -239,13 +211,8 @@ interface AllDayEventRowProps extends EventItemPopoverProps {
   days: WeekViewAllDayRowProps["days"];
   onEventClick?: (event: CalendarEvent) => void;
   isSelected?: boolean;
-  onAllDayResizePointerDown?: WeekViewAllDayRowProps["onAllDayResizePointerDown"];
-  originalStartColumn: number;
-  originalEndColumn: number;
-  isBeingResized?: boolean;
+  onAllDayDragPointerDown?: WeekViewAllDayRowProps["onAllDayDragPointerDown"];
   isBeingMoved?: boolean;
-  /** Callback when an event is changed (e.g. color change from context menu) */
-  onEventChange?: (event: CalendarEvent) => void;
   /** Callback when context menu open state changes */
   onContextMenuOpenChange?: (open: boolean) => void;
   /** Index of the first visible column (for sticky-title offset) */
@@ -261,15 +228,9 @@ function AllDayEventRow({
   days,
   onEventClick,
   isSelected,
-  onAllDayResizePointerDown,
-  originalStartColumn,
-  originalEndColumn,
-  isBeingResized,
+  onAllDayDragPointerDown,
   isBeingMoved,
-  onEventChange,
   onContextMenuOpenChange,
-  showEventPopover,
-  onEventPopoverExpand,
   onEventPopoverClose,
   visibleStartIndex,
 }: AllDayEventRowProps) {
@@ -284,10 +245,10 @@ function AllDayEventRow({
   const width = ((endColumn - startColumn + 1) / totalColumns) * 100 - rightGap;
   const top = row * (ALL_DAY_EVENT_HEIGHT + ALL_DAY_ROW_GAP);
 
-  // During resize, both edges are always visible so force rounding on both sides
+  // While moving, both edges are always visible so force rounding on both sides
   const spanStart =
-    isBeingResized || isSameDay(event.start, days[startColumn]!.date);
-  const spanEnd = isBeingResized || isSameDay(event.end, days[endColumn]!.date);
+    isBeingMoved || isSameDay(event.start, days[startColumn]!.date);
+  const spanEnd = isBeingMoved || isSameDay(event.end, days[endColumn]!.date);
 
   /**
    * In day view with buffer days (3 columns: buffer | visible | buffer),
@@ -313,21 +274,11 @@ function AllDayEventRow({
       ? ((hiddenContainerPercent + TITLE_NUDGE_PERCENT) / width) * 100
       : 0;
 
-  const handleResizePointerDown = useCallback(
-    (
-      e: React.PointerEvent<HTMLElement>,
-      ev: CalendarEvent,
-      edge: "left" | "right" | "move",
-    ) => {
-      onAllDayResizePointerDown?.(
-        e,
-        ev,
-        edge,
-        originalStartColumn,
-        originalEndColumn,
-      );
+  const handleMovePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLElement>, ev: CalendarEvent) => {
+      onAllDayDragPointerDown?.(e, ev, startColumn, endColumn);
     },
-    [onAllDayResizePointerDown, originalStartColumn, originalEndColumn],
+    [onAllDayDragPointerDown, startColumn, endColumn],
   );
 
   return (
@@ -347,15 +298,11 @@ function AllDayEventRow({
         onClick={onEventClick}
         spanStart={spanStart}
         spanEnd={spanEnd}
-        onResizePointerDown={handleResizePointerDown}
-        onEventChange={onEventChange}
+        onMovePointerDown={handleMovePointerDown}
         onContextMenuOpenChange={onContextMenuOpenChange}
-        showEventPopover={showEventPopover}
-        onEventPopoverExpand={onEventPopoverExpand}
         onEventPopoverClose={onEventPopoverClose}
         titleOffsetPercent={titleOffsetPercent}
         dragVariant={isBeingMoved ? "ghost" : undefined}
-        isResizing={isBeingResized && !isBeingMoved}
       />
     </div>
   );

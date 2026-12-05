@@ -53,10 +53,6 @@ describe("regras por tipo", () => {
     });
     expect(visto).toEqual(casos);
   });
-
-  test("nenhum item muda de tamanho: post e pauta têm hora, não duração", () => {
-    expect([pauta, agendado("pending"), publicado, data].every((i) => eventoDe(i).resizable === false)).toBe(true);
-  });
 });
 
 describe("hora de parede", () => {

@@ -2,7 +2,6 @@
 
 import { useRef, useState, useEffect, useMemo } from "react";
 import { startOfDay } from "date-fns";
-import { cn } from "@/shadcn/lib/utils";
 import type { CalendarEvent } from "./calendar-types";
 import type { MonthWeekRow } from "@/shadcn/lib/event-utils";
 import { calculateMonthCellLayout, getMonthSlotCount } from "@/shadcn/lib/event-utils";
@@ -11,12 +10,10 @@ import { MonthViewDayCell } from "./month-view-day-cell";
 /** Default cell height in px before ResizeObserver measures the real height */
 const DEFAULT_CELL_HEIGHT = 120;
 
-export interface MonthViewGridProps {
+interface MonthViewGridProps {
   weekRows: MonthWeekRow[];
   events: CalendarEvent[];
   currentMonth: Date;
-  showWeekNumbers?: boolean;
-  showWeekends?: boolean;
   onEventClick?: (event: CalendarEvent) => void;
   onContextMenu?: (e: React.MouseEvent, event: CalendarEvent) => void;
   onMoreClick?: (date: Date) => void;
@@ -26,26 +23,13 @@ export interface MonthViewGridProps {
     e: React.PointerEvent<HTMLElement>,
     event: CalendarEvent,
   ) => void;
-  onResizePointerDown?: (
-    e: React.PointerEvent<HTMLElement>,
-    event: CalendarEvent,
-    edge: "left" | "right",
-  ) => void;
   selectedEventId?: string;
   /** ID of the event currently being dragged (renders as ghost) */
   dragEventId?: string;
-  /** ID of the event currently being resized (renders as selected) */
-  resizeEventId?: string;
   /** Target date for drag placeholder */
   dragTargetDate?: Date;
   /** The event being dragged (for placeholder rendering) */
   dragEvent?: CalendarEvent;
-  /** Whether the selected event shows its details popover */
-  showEventPopover?: boolean;
-  onEventChange?: (event: CalendarEvent) => void;
-  /** Callback for the popover's expand button (hidden when absent) */
-  onEventPopoverExpand?: () => void;
-  /** Callback to close the popover (clears the selection) */
   /** Closes the given event's popover (clears it only while it is still selected) */
   onEventPopoverClose?: (eventId: string) => void;
   /** Number of rows visible in the viewport (for row height calculation) */
@@ -56,36 +40,27 @@ export interface MonthViewGridProps {
   scrollStyle?: React.CSSProperties;
   /** Forwarded ref for the grid container (used by drag hook) */
   gridRef?: React.RefObject<HTMLDivElement | null>;
-  className?: string;
 }
 
 export function MonthViewGrid({
   weekRows,
   events,
   currentMonth,
-  showWeekNumbers = false,
-  showWeekends = true,
   onEventClick,
   onContextMenu,
   onMoreClick,
   onDayNumberClick,
   onBackgroundClick,
   onDragPointerDown,
-  onResizePointerDown,
   selectedEventId,
   dragEventId,
-  resizeEventId,
   dragTargetDate,
   dragEvent,
-  showEventPopover,
-  onEventChange,
-  onEventPopoverExpand,
   onEventPopoverClose,
   visibleRowCount,
   visibleRowStart = 0,
   scrollStyle,
   gridRef,
-  className,
 }: MonthViewGridProps) {
   const localRef = useRef<HTMLDivElement>(null);
   const containerRef = gridRef ?? localRef;
@@ -116,15 +91,13 @@ export function MonthViewGrid({
     [weekRows, events, maxSlots],
   );
 
-  const columnCount = showWeekends ? 7 : 5;
-
   return (
     <div
       ref={containerRef}
       // Clip, not hide: a hidden box can still be scrolled by script or the
       // browser (e.g. scrollIntoView), shifting the rows. They only move by
       // scrollStyle.
-      className={cn("relative h-full overflow-clip", className)}
+      className="relative h-full overflow-clip"
     >
       <div style={scrollStyle}>
         <div
@@ -139,30 +112,14 @@ export function MonthViewGrid({
             const isOnScreen =
               rowIndex >= visibleRowStart &&
               rowIndex < visibleRowStart + (visibleRowCount ?? weekRows.length);
-            const visibleDays = showWeekends
-              ? weekRow.days
-              : weekRow.days.filter(
-                  (d) => d.date.getDay() !== 0 && d.date.getDay() !== 6,
-                );
-
-            const weekNumberCol = showWeekNumbers ? "2rem " : "";
-            const dayCols = `repeat(${columnCount}, minmax(0, 1fr))`;
-            const gridTemplateColumns = `${weekNumberCol}${dayCols}`;
-
             return (
               <div
                 key={weekRow.days[0]!.date.toISOString()}
                 inert={!isOnScreen}
                 className="grid min-h-0"
-                style={{ gridTemplateColumns }}
+                style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}
               >
-                {showWeekNumbers && (
-                  <div className="flex items-start justify-center pt-1.5 text-[10px] text-muted-foreground border-b border-r border-border">
-                    {weekRow.weekNumber}
-                  </div>
-                )}
-
-                {visibleDays.map((day) => {
+                {weekRow.days.map((day) => {
                   const key = startOfDay(day.date).toISOString();
                   const layout = cellLayouts.get(key);
 
@@ -180,15 +137,10 @@ export function MonthViewGrid({
                       onDayNumberClick={onDayNumberClick}
                       onBackgroundClick={onBackgroundClick}
                       onDragPointerDown={onDragPointerDown}
-                      onResizePointerDown={onResizePointerDown}
                       selectedEventId={selectedEventId}
                       dragEventId={dragEventId}
-                      resizeEventId={resizeEventId}
                       dragTargetDate={dragTargetDate}
                       dragEvent={dragEvent}
-                      showEventPopover={showEventPopover}
-                      onEventChange={onEventChange}
-                      onEventPopoverExpand={onEventPopoverExpand}
                       onEventPopoverClose={onEventPopoverClose}
                     />
                   );

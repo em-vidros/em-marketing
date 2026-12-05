@@ -3,80 +3,36 @@ import {
   isSameDay,
   startOfDay,
   addDays,
-  differenceInMinutes,
-  isWithinInterval,
   areIntervalsOverlapping,
   startOfMonth,
   endOfDay,
-  endOfMonth,
   startOfWeek,
   endOfWeek,
-  eachWeekOfInterval,
   eachDayOfInterval,
   getWeek,
   format,
   isToday,
-  isWeekend,
   parse,
   differenceInCalendarDays,
-  addYears,
-  startOfYear,
 } from "date-fns";
 import type { Locale } from "date-fns";
 import type {
-  AgendaDay,
-  AgendaEntry,
   CalendarConfig,
   CalendarEvent,
-  CalendarGroup,
-  CalendarInfo,
-  DetailedCalendarEvent,
   EventColor,
-  EventReminder,
-  HourCycle,
   PositionedEvent,
   ViewType,
   VisibleRange,
   WeekDay,
   WeekStartsOn,
-} from "@/shadcn/week-view-types";
-
-/** Every event color, in the order the color pickers list them */
-export const EVENT_COLORS: readonly EventColor[] = [
-  "red",
-  "orange",
-  "yellow",
-  "green",
-  "blue",
-  "purple",
-  "gray",
-];
-
-/**
- * Picks a random event color. When `previous` is given it is excluded, so
- * two picks in a row always differ (each click-created event looks new).
- */
-export function pickRandomEventColor(
-  previous: EventColor | null = null,
-): EventColor {
-  const choices = EVENT_COLORS.filter((color) => color !== previous);
-  return choices[Math.floor(Math.random() * choices.length)]!;
-}
+} from "@/shadcn/calendar-types";
 
 /** Color of an event that sets none and whose calendar isn't listed */
-export const DEFAULT_EVENT_COLOR: EventColor = "blue";
+const DEFAULT_EVENT_COLOR: EventColor = "blue";
 
-/**
- * The color an event is drawn in: its own `color`, else the color of the
- * calendar its `calendarId` names, else blue
- */
-export function resolveEventColor(
-  event: Pick<DetailedCalendarEvent, "color" | "calendarId">,
-  calendars: readonly CalendarInfo[],
-): EventColor {
-  if (event.color) return event.color;
-  const calendar = calendars.find((c) => c.id === event.calendarId);
-  return calendar?.color ?? DEFAULT_EVENT_COLOR;
+/** The color an event is drawn in: its own `color`, else blue */
+export function resolveEventColor(event: Pick<CalendarEvent, "color">): EventColor {
+  return event.color ?? DEFAULT_EVENT_COLOR;
 }
 
 /** Duration in minutes of an event created by clicking an empty time slot */
@@ -85,11 +41,8 @@ export const NEW_EVENT_DURATION_MINUTES = 60;
 /** Minutes in a full day: the bottom edge of the time grid, on the clock */
 const MINUTES_PER_DAY = 24 * 60;
 
-/** Days in a week: the week view's default column count and prev/next step */
-const DAYS_PER_WEEK = 7;
-
-/** Days the agenda lists, from its first day; also its prev/next step */
-export const AGENDA_DAYS = 30;
+/** Days in a week: the week view's column count and prev/next step */
+export const DAYS_PER_WEEK = 7;
 
 /**
  * Format of a month cell's `data-date` attribute. A calendar date with no
@@ -185,7 +138,7 @@ export function isMultiDayEvent(event: CalendarEvent): boolean {
 /**
  * Filters events for a specific day (excluding all-day and multi-day events)
  */
-export function getEventsForDay(
+function getEventsForDay(
   events: CalendarEvent[],
   day: WeekDay,
 ): CalendarEvent[] {
@@ -198,29 +151,6 @@ export function getEventsForDay(
     }
     // Event spans this day if it starts before day end AND ends after day start
     return event.start < dayEnd && event.end > dayStart;
-  });
-}
-
-/**
- * Gets all-day events that span a specific day
- */
-export function getAllDayEventsForDay(
-  events: CalendarEvent[],
-  day: WeekDay,
-): CalendarEvent[] {
-  return events.filter((event) => {
-    if (!event.isAllDay) {
-      return false;
-    }
-    const dayStart = startOfDay(day.date);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setHours(23, 59, 59, 999);
-
-    return (
-      isWithinInterval(dayStart, { start: event.start, end: event.end }) ||
-      isSameDay(event.start, day.date) ||
-      isSameDay(event.end, day.date)
-    );
   });
 }
 
@@ -562,7 +492,7 @@ export function calculateAllDayEventRows(
 export const MONTH_VIEW_ROWS = 6;
 
 /** Height of a single event row in the month grid (px): h-5 (20px) + gap-px (1px) */
-export const MONTH_EVENT_ROW_HEIGHT = 21;
+const MONTH_EVENT_ROW_HEIGHT = 21;
 
 /** Height consumed by the day number header inside each cell (px) */
 const MONTH_DAY_HEADER_HEIGHT = 28;
@@ -611,52 +541,11 @@ export type MonthCellSlot =
  * `eventSlots` — timed single-day events and the "+N more" indicator.
  *               Rendered in an overflow-hidden container.
  */
-export interface MonthDayCellLayout {
+interface MonthDayCellLayout {
   date: Date;
   barSlots: MonthCellSlot[];
   eventSlots: MonthCellSlot[];
   totalEvents: number;
-}
-
-/**
- * Generates the month grid rows for a given date.
- *
- * Returns 4-6 week rows, each containing 7 `WeekDay` objects.
- * The grid always starts on `weekStartsOn` and includes leading/trailing
- * days from adjacent months so every row is complete.
- */
-export function generateMonthGrid(
-  currentDate: Date,
-  weekStartsOn: WeekStartsOn,
-  locale: Locale,
-): MonthWeekRow[] {
-  const monthStart = startOfMonth(currentDate);
-  const monthEnd = endOfMonth(currentDate);
-
-  const gridStart = startOfWeek(monthStart, { weekStartsOn });
-  const gridEnd = endOfWeek(monthEnd, { weekStartsOn });
-
-  const weekStarts = eachWeekOfInterval(
-    { start: gridStart, end: gridEnd },
-    { weekStartsOn },
-  );
-
-  return weekStarts.map((weekStart) => {
-    const weekEnd = endOfWeek(weekStart, { weekStartsOn });
-    const daysInWeek = eachDayOfInterval({ start: weekStart, end: weekEnd });
-
-    const days: WeekDay[] = daysInWeek.map((day) => ({
-      date: day,
-      dayName: format(day, "EEE", { locale }),
-      dayNumber: day.getDate(),
-      isToday: isToday(day),
-    }));
-
-    return {
-      weekNumber: getWeek(weekStart, { weekStartsOn, locale }),
-      days,
-    };
-  });
 }
 
 /**
@@ -938,114 +827,65 @@ export function calculateMonthCellLayout(
   return result;
 }
 
-/**
- * Returns how many days a view shows: one in day view, `numberOfDays` (at
- * least one) in week view, a full week in month view, `AGENDA_DAYS` in the
- * agenda.
- */
-export function getVisibleDayCount(
-  view: ViewType,
-  numberOfDays: number,
-): number {
-  if (view === "day") return 1;
-  if (view === "month") return DAYS_PER_WEEK;
-  if (view === "agenda") return AGENDA_DAYS;
-  return Math.max(1, Math.round(numberOfDays));
-}
-
-/**
- * Returns how many days the week view moves per prev/next: its column count
- * when that is shorter than a week, a full week otherwise.
- */
-export function getWeekViewStepDays(numberOfDays: number): number {
-  return Math.min(getVisibleDayCount("week", numberOfDays), DAYS_PER_WEEK);
+/** Returns how many days a view shows: one in day view, a week otherwise */
+export function getVisibleDayCount(view: ViewType): number {
+  return view === "day" ? 1 : DAYS_PER_WEEK;
 }
 
 /**
  * Returns the first day of the period that contains `date`: the day itself
- * in day view, the agenda and a week view shorter than a week, the start of
- * its week otherwise, and January 1 in year view.
+ * in day view, the start of its week in week view, and the start of the
+ * week of the 1st in month view.
  */
 export function getPeriodStart(
   date: Date,
   view: ViewType,
   weekStartsOn: WeekStartsOn,
-  numberOfDays: number,
 ): Date {
-  if (view === "year") return startOfYear(date);
-  if (view === "day" || view === "agenda") return startOfDay(date);
+  if (view === "day") return startOfDay(date);
   // Month view starts on the week of the 1st, so the title names this month
   if (view === "month") return startOfWeek(startOfMonth(date), { weekStartsOn });
-  if (view === "week" && getWeekViewStepDays(numberOfDays) < DAYS_PER_WEEK) {
-    return startOfDay(date);
-  }
   return startOfWeek(date, { weekStartsOn });
 }
 
-/**
- * Returns the visible days starting from the given date (used for sidebar highlighting)
- */
-export function getVisibleDays(
-  currentDate: Date,
-  view: ViewType,
-  numberOfDays: number,
-): Date[] {
-  const count = getVisibleDayCount(view, numberOfDays);
-  const end = addDays(currentDate, count - 1);
+/** Returns the visible days starting from the given date */
+export function getVisibleDays(currentDate: Date, view: ViewType): Date[] {
+  const end = addDays(currentDate, getVisibleDayCount(view) - 1);
   return eachDayOfInterval({ start: currentDate, end });
 }
 
 /**
  * Returns the dates a view draws, from the first visible day's midnight to
  * the midnight after the last (end exclusive). Day and week views start on
- * `currentDate` and span their columns, and the agenda its `AGENDA_DAYS`
- * days. Month view spans its whole grid,
+ * `currentDate` and span their columns. Month view spans its whole grid,
  * `MONTH_VIEW_ROWS` weeks from the week containing `currentDate`, days of
- * other months included; with weekends hidden, the weekend columns at the
- * grid's edges are left out. Only month view hides weekends, so
- * `showWeekends` doesn't change the other views' range. Year view spans its
- * year, January 1 to the next January 1, weekends always included.
+ * other months included.
  */
 export function getVisibleRange(
   currentDate: Date,
   view: ViewType,
-  numberOfDays: number,
   weekStartsOn: WeekStartsOn,
-  showWeekends: boolean,
 ): VisibleRange {
-  if (view === "year") {
-    const start = startOfYear(currentDate);
-    return { start, end: addYears(start, 1) };
-  }
   if (view !== "month") {
     const start = startOfDay(currentDate);
-    const end = addDays(start, getVisibleDayCount(view, numberOfDays));
-    return { start, end };
+    return { start, end: addDays(start, getVisibleDayCount(view)) };
   }
 
-  let start = startOfWeek(currentDate, { weekStartsOn });
-  let end = addDays(start, MONTH_VIEW_ROWS * DAYS_PER_WEEK);
-  if (showWeekends) return { start, end };
-
-  while (isWeekend(start)) start = addDays(start, 1);
-  while (isWeekend(addDays(end, -1))) end = addDays(end, -1);
-  return { start, end };
+  const start = startOfWeek(currentDate, { weekStartsOn });
+  return { start, end: addDays(start, MONTH_VIEW_ROWS * DAYS_PER_WEEK) };
 }
 
 /**
- * Returns the month name, year, and week number for the visible range.
+ * Returns the month name and year for the visible range.
  *
  * `rangeEnd` is the last visible day, and it is what names the month. A week
  * straddling a month boundary is labeled with the later month — Notion Calendar
  * shows "October 2026" for Sep 27 - Oct 3 — rather than the month of the first
  * day, which would label that week "September". Omitting `rangeEnd` labels
  * `currentDate` alone, which is what month view wants.
- *
- * The week number stays derived from `currentDate` (the week's first day).
  */
 export function getCalendarHeaderInfo(
   currentDate: Date,
-  weekStartsOn: WeekStartsOn,
   locale: Locale,
   rangeEnd?: Date,
 ) {
@@ -1054,7 +894,6 @@ export function getCalendarHeaderInfo(
   return {
     monthName: format(labelDate, "MMMM", { locale }),
     year: format(labelDate, "yyyy", { locale }),
-    weekNumber: getWeek(currentDate, { weekStartsOn, locale }),
   };
 }
 
@@ -1073,260 +912,33 @@ function getEventDayRange(event: CalendarEvent): { first: Date; last: Date } {
   return { first, last: startOfDay(new Date(event.end.getTime() - 1)) };
 }
 
-/**
- * Minutes into `day` an entry starts, for sorting: 0 when it was already
- * going on when the day began
- */
-function getEntryStartMinutes(entry: AgendaEntry, day: Date): number {
-  if (entry.dayIndex > 1) return 0;
-  return differenceInMinutes(entry.event.start, day);
+/** Formats a time of day on a 24-hour clock: "15:00", "15:30" */
+export function formatTime(date: Date): string {
+  return format(date, "HH:mm");
 }
 
-/** Orders a day's entries: whole-day ones first (longest first), then by start */
-function compareAgendaEntries(
-  a: AgendaEntry,
-  b: AgendaEntry,
-  day: Date,
-): number {
-  if (a.isAllDayOnThisDay !== b.isAllDayOnThisDay) {
-    return a.isAllDayOnThisDay ? -1 : 1;
-  }
-  if (a.isAllDayOnThisDay && a.dayCount !== b.dayCount) {
-    return b.dayCount - a.dayCount;
-  }
-  const startDifference =
-    getEntryStartMinutes(a, day) - getEntryStartMinutes(b, day);
-  if (startDifference !== 0) return startDifference;
-  const endDifference = a.event.end.getTime() - b.event.end.getTime();
-  if (endDifference !== 0) return endDifference;
-  return a.event.title.localeCompare(b.event.title);
+/** Formats a time range on a 24-hour clock: "10:00–11:00" */
+export function formatTimeRange(start: Date, end: Date): string {
+  return `${formatTime(start)}\u2013${formatTime(end)}`;
 }
 
 /**
- * Lists the events of `dayCount` days from `firstDay`, one `AgendaDay` per
- * day (including days without events). An event spanning several days is
- * listed under each of them, with its position (`dayIndex` of `dayCount`).
- * All-day events use the calendar's convention: `end` is the start of their
- * last day.
+ * Formats an hour of the day (0-23) for the time axis: "00:00" ... "23:00".
+ * Computed from the number alone, not from a Date on today's date, so a
+ * daylight-saving transition day can't skip a label.
  */
-export function getAgendaDays(
-  events: CalendarEvent[],
-  firstDay: Date,
-  dayCount: number,
-): AgendaDay[] {
-  const rangeStart = startOfDay(firstDay);
-  const rangeEnd = addDays(rangeStart, Math.max(1, dayCount) - 1);
-  const ranges = events
-    .map((event) => ({ event, ...getEventDayRange(event) }))
-    .filter(({ first, last }) => first <= rangeEnd && last >= rangeStart);
-
-  return eachDayOfInterval({ start: rangeStart, end: rangeEnd }).map((date) => {
-    const entries = ranges
-      .filter(({ first, last }) => first <= date && last >= date)
-      .map(({ event, first, last }): AgendaEntry => {
-        const dayIndex = differenceInCalendarDays(date, first) + 1;
-        const dayCount = differenceInCalendarDays(last, first) + 1;
-        const isAllDayOnThisDay =
-          Boolean(event.isAllDay) || (dayIndex > 1 && dayIndex < dayCount);
-        return { event, dayIndex, dayCount, isAllDayOnThisDay };
-      })
-      .sort((a, b) => compareAgendaEntries(a, b, date));
-    return { date, entries };
-  });
+export function formatHourLabel(hour: number): string {
+  return `${String(hour).padStart(2, "0")}:00`;
 }
 
 /**
- * When an agenda entry happens on its day: "All day", the time range
- * ("10–11 AM"), or for a multi-day timed event "From 4 PM" on its first day
- * and "Until 1 PM" on its last
+ * Formats the time in the current-time badge from minutes since midnight,
+ * wrapped into one day: "17:48"
  */
-export function formatAgendaTime(
-  entry: AgendaEntry,
-  hourCycle: HourCycle,
-  locale: Locale,
-): string {
-  const { event, dayIndex, dayCount, isAllDayOnThisDay } = entry;
-  if (isAllDayOnThisDay) return "All day";
-  if (dayCount === 1) {
-    return formatTimeRange(event.start, event.end, hourCycle, locale);
-  }
-  if (dayIndex === 1)
-    return `From ${formatTime(event.start, hourCycle, locale)}`;
-  return `Until ${formatTime(event.end, hourCycle, locale)}`;
-}
-
-/** Which day of a multi-day event an entry is ("Day 2 of 3"), or `null` */
-export function formatAgendaDayOfSpan(entry: AgendaEntry): string | null {
-  if (entry.dayCount === 1) return null;
-  return `Day ${entry.dayIndex} of ${entry.dayCount}`;
-}
-
-// ---------------------------------------------------------------------------
-// Year view
-// ---------------------------------------------------------------------------
-
-/**
- * How many events fall on each day of `range` (end exclusive), keyed by
- * `formatCellDate` ("2026-06-04"). An event counts on every day it covers,
- * as the agenda lists it: an all-day event through the start of its last
- * day, a timed event that ends at midnight not on the day that starts then.
- * Days without events are left out. Year view marks days with it.
- */
-export function countEventsByDay(
-  events: CalendarEvent[],
-  range: VisibleRange,
-): Map<string, number> {
-  const counts = new Map<string, number>();
-  const rangeFirst = startOfDay(range.start);
-  const rangeLast = addDays(startOfDay(range.end), -1);
-  for (const event of events) {
-    const { first, last } = getEventDayRange(event);
-    if (last < rangeFirst || first > rangeLast) continue;
-    const end = last > rangeLast ? rangeLast : last;
-    for (
-      let day = first < rangeFirst ? rangeFirst : first;
-      day <= end;
-      day = addDays(day, 1)
-    ) {
-      const key = formatCellDate(day);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  }
-  return counts;
-}
-
-// ---------------------------------------------------------------------------
-// Time labels
-// ---------------------------------------------------------------------------
-
-/**
- * Formats a time of day: "3 PM" / "3:30 PM" on a 12-hour clock, "15:00" /
- * "15:30" on a 24-hour clock.
- */
-export function formatTime(
-  date: Date,
-  hourCycle: HourCycle,
-  locale: Locale,
-): string {
-  if (hourCycle === 24) return format(date, "HH:mm", { locale });
-  if (date.getMinutes() === 0) return format(date, "h a", { locale });
-  return format(date, "h:mm a", { locale });
-}
-
-/**
- * Formats a time range compactly: "10–11 AM" or "11 AM–2 PM" (the period
- * is shown once when both ends share it) on a 12-hour clock, "10:00–11:00"
- * on a 24-hour clock.
- */
-export function formatTimeRange(
-  start: Date,
-  end: Date,
-  hourCycle: HourCycle,
-  locale: Locale,
-): string {
-  if (hourCycle === 24) {
-    return `${format(start, "HH:mm", { locale })}\u2013${format(end, "HH:mm", { locale })}`;
-  }
-
-  const startTime = formatHourAndMinutes(start, locale);
-  const endTime = formatHourAndMinutes(end, locale);
-  const startPeriod = format(start, "a", { locale });
-  const endPeriod = format(end, "a", { locale });
-
-  if (startPeriod === endPeriod) {
-    return `${startTime}\u2013${endTime} ${endPeriod}`;
-  }
-  return `${startTime} ${startPeriod}\u2013${endTime} ${endPeriod}`;
-}
-
-/** 12-hour clock without the period, minutes only when set: "10", "2:45" */
-function formatHourAndMinutes(date: Date, locale: Locale): string {
-  if (date.getMinutes() === 0) return format(date, "h", { locale });
-  return format(date, "h:mm", { locale });
-}
-
-/**
- * Formats an hour of the day (0-23) for the time axis: "12 AM", "1 AM", ...
- * "11 PM" on a 12-hour clock, "00:00" ... "23:00" on a 24-hour clock.
- *
- * Computed from the number alone, not from a Date on today's date: on a
- * daylight-saving transition day, setting the hour that is skipped would
- * yield the next hour, so the labels would depend on the runtime's timezone
- * and date and could differ between server and client.
- */
-export function formatHourLabel(
-  hour: number,
-  hourCycle: HourCycle,
-  locale: Locale,
-): string {
-  if (hourCycle === 24) return `${String(hour).padStart(2, "0")}:00`;
-  const hourOnClock = hour % 12 === 0 ? 12 : hour % 12;
-  // Same period text as `format(date, "a")`
-  const period = locale.localize.dayPeriod(hour < 12 ? "am" : "pm", {
-    width: "abbreviated",
-    context: "formatting",
-  });
-  return `${hourOnClock} ${period}`;
-}
-
-/** A time of day in minutes, wrapped into one day (0 to 1439): -180 becomes 1260, 9 PM */
-function wrapMinutesOfDay(minutes: number): number {
-  const whole = Math.floor(minutes);
-  return ((whole % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-}
-
-/** The period `format(date, "a")` writes for `hour` (0-23), "AM" or "PM" in English */
-function getDayPeriod(hour: number, locale: Locale): string {
-  return locale.localize.dayPeriod(hour < 12 ? "am" : "pm", {
-    width: "abbreviated",
-    context: "formatting",
-  });
-}
-
-/**
- * Formats a time of day, given in minutes since midnight and wrapped into
- * one day, for the second time zone's column of the time axis: "7 PM" or
- * "7:30 PM" on a 12-hour clock, "19:00" or "19:30" on a 24-hour clock.
- * Whole hours read exactly like `formatHourLabel`. Like it, this reads the
- * number alone, so it doesn't depend on the runtime's time zone.
- */
-export function formatTimeOfDayLabel(
-  minutes: number,
-  hourCycle: HourCycle,
-  locale: Locale,
-): string {
-  const time = wrapMinutesOfDay(minutes);
-  const hour = Math.floor(time / 60);
-  const minute = time % 60;
-  if (minute === 0) return formatHourLabel(hour, hourCycle, locale);
-
-  const paddedMinute = String(minute).padStart(2, "0");
-  if (hourCycle === 24) {
-    return `${String(hour).padStart(2, "0")}:${paddedMinute}`;
-  }
-  const hourOnClock = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hourOnClock}:${paddedMinute} ${getDayPeriod(hour, locale)}`;
-}
-
-/**
- * Formats the time in a badge of the current-time line, from minutes since
- * midnight wrapped into one day: "5:48PM" on a 12-hour clock, "17:48" on a
- * 24-hour clock. Reads the number alone, so a second time zone's badge
- * reads like the viewer's.
- */
-export function formatNowLineTime(
-  minutes: number,
-  hourCycle: HourCycle,
-  locale: Locale,
-): string {
-  const time = wrapMinutesOfDay(minutes);
-  const hour = Math.floor(time / 60);
-  const paddedMinute = String(time % 60).padStart(2, "0");
-  if (hourCycle === 24) {
-    return `${String(hour).padStart(2, "0")}:${paddedMinute}`;
-  }
-  const hourOnClock = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hourOnClock}:${paddedMinute}${getDayPeriod(hour, locale)}`.toUpperCase();
+export function formatNowLineTime(minutes: number): string {
+  const time = ((Math.floor(minutes) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  const hour = String(Math.floor(time / 60)).padStart(2, "0");
+  return `${hour}:${String(time % 60).padStart(2, "0")}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1348,17 +960,8 @@ export function formatFullDate(date: Date, locale: Locale): string {
   }).format(date);
 }
 
-/** Time with minutes, as read aloud: "3:00 PM", or "15:00" on a 24-hour clock */
-function formatSpokenTime(
-  date: Date,
-  hourCycle: HourCycle,
-  locale: Locale,
-): string {
-  return format(date, hourCycle === 24 ? "HH:mm" : "h:mm a", { locale });
-}
-
 /** An event's title, or a stand-in when it has none */
-export function getSpokenTitle(event: CalendarEvent): string {
+function getSpokenTitle(event: CalendarEvent): string {
   return event.title.trim() || UNTITLED_EVENT_LABEL;
 }
 
@@ -1366,20 +969,19 @@ export function getSpokenTitle(event: CalendarEvent): string {
  * When an event happens, as read aloud: "3:00 PM to 4:00 PM, Tuesday,
  * October 31", "all day, Tuesday, October 31", or a range across days.
  */
-export function describeEventTime(
+function describeEventTime(
   event: CalendarEvent,
-  hourCycle: HourCycle,
   locale: Locale,
 ): string {
-  const startDate = formatFullDate(event.start, locale);
-  const endDate = formatFullDate(event.end, locale);
+  const startDate = formatFullDate(event.start);
+  const endDate = formatFullDate(event.end);
   if (event.isAllDay) {
     if (isSameDay(event.start, event.end)) return `dia inteiro, ${startDate}`;
     return `dia inteiro, ${startDate} até ${endDate}`;
   }
 
-  const startTime = formatSpokenTime(event.start, hourCycle, locale);
-  const endTime = formatSpokenTime(event.end, hourCycle, locale);
+  const startTime = formatTime(event.start);
+  const endTime = formatTime(event.end);
   if (!isMultiDayEvent(event)) {
     return `${startTime} até ${endTime}, ${startDate}`;
   }
@@ -1392,10 +994,9 @@ export function describeEventTime(
  */
 export function getEventLabel(
   event: CalendarEvent,
-  hourCycle: HourCycle,
   locale: Locale,
 ): string {
-  return `${getSpokenTitle(event)}, ${describeEventTime(event, hourCycle, locale)}`;
+  return `${getSpokenTitle(event)}, ${describeEventTime(event, locale)}`;
 }
 
 /**
@@ -1406,7 +1007,6 @@ export function getEventLabel(
 export function describeEventChange(
   previous: CalendarEvent,
   next: CalendarEvent,
-  hourCycle: HourCycle,
   locale: Locale,
 ): string | null {
   const isSameTime =
@@ -1419,21 +1019,20 @@ export function describeEventChange(
   const previousLength = previous.end.getTime() - previous.start.getTime();
   const nextLength = next.end.getTime() - next.start.getTime();
   if (previousLength !== nextLength) {
-    return `${title} agora vai de ${describeEventTime(next, hourCycle, locale)}`;
+    return `${title} agora vai de ${describeEventTime(next, locale)}`;
   }
 
   const startDate = formatFullDate(next.start, locale);
   if (next.isAllDay) return `${title} movido para ${startDate}`;
-  return `${title} movido para ${startDate}, ${formatSpokenTime(next.start, hourCycle, locale)}`;
+  return `${title} movido para ${startDate}, ${formatTime(next.start)}`;
 }
 
 /** What to announce after an event was created ("Created New event, ...") */
 export function describeEventCreated(
   event: CalendarEvent,
-  hourCycle: HourCycle,
   locale: Locale,
 ): string {
-  return `${getSpokenTitle(event)}, ${describeEventTime(event, hourCycle, locale)}`;
+  return `${getSpokenTitle(event)}, ${describeEventTime(event, locale)}`;
 }
 
 /**
@@ -1444,13 +1043,10 @@ export function describeEventCreated(
  * - Alt+ArrowUp/Down: one `snapMinutes` step earlier/later in the day and
  *   week views (single-day timed events only, kept inside the visible
  *   hours), one week earlier/later in month view
- * - Alt+Shift+ArrowUp/Down: the end one step earlier/later (day and week
- *   views, single-day timed events, at least one step long)
  */
 export function getKeyboardEventChange(
   event: CalendarEvent,
   key: string,
-  shiftKey: boolean,
   view: ViewType,
   {
     snapMinutes,
@@ -1461,7 +1057,6 @@ export function getKeyboardEventChange(
   const direction = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
 
   if (key === "ArrowLeft" || key === "ArrowRight") {
-    if (shiftKey) return null;
     return {
       ...event,
       start: addDays(event.start, direction),
@@ -1472,7 +1067,6 @@ export function getKeyboardEventChange(
 
   // Month view has no time axis: up and down move by a row (a week)
   if (view === "month") {
-    if (shiftKey) return null;
     const days = direction * MONTH_KEYBOARD_STEP_DAYS;
     return {
       ...event,
@@ -1507,16 +1101,6 @@ export function getKeyboardEventChange(
     return atMinutesOfDay(dayStart, minutes - skipped);
   };
 
-  if (shiftKey) {
-    const nextEnd = clampMinutes(
-      step(endMinutes),
-      startMinutes + snapMinutes,
-      visibleEnd,
-    );
-    if (nextEnd === endMinutes) return null;
-    return { ...event, end: toDate(nextEnd) };
-  }
-
   const length = endMinutes - startMinutes;
   // Inside the hour the clocks repeat, the end can come first on the clock
   if (length < 0) return null;
@@ -1536,156 +1120,3 @@ export function getKeyboardEventChange(
 // ---------------------------------------------------------------------------
 // Calendars and reminders
 // ---------------------------------------------------------------------------
-
-/** Minutes in one of each reminder unit */
-const MINUTES_PER_REMINDER_UNIT: Record<EventReminder["unit"], number> = {
-  minutes: 1,
-  hours: 60,
-  days: 24 * 60,
-  weeks: 7 * 24 * 60,
-};
-
-/** Groups calendars by account email, keeping the order they were given in */
-export function groupCalendarsByEmail(
-  calendars: readonly CalendarInfo[],
-): CalendarGroup[] {
-  const groups: CalendarGroup[] = [];
-  for (const calendar of calendars) {
-    const group = groups.find((g) => g.email === calendar.email);
-    if (group) {
-      group.calendars.push(calendar);
-      continue;
-    }
-    groups.push({ email: calendar.email, calendars: [calendar] });
-  }
-  return groups;
-}
-
-/**
- * How many minutes before the event's start a reminder fires. An all-day
- * reminder's `time` moves it later in its day: "1 day before at 9 AM" fires
- * 15 hours before the event's midnight start.
- */
-export function getReminderMinutes(reminder: EventReminder): number {
-  const minutes = reminder.amount * MINUTES_PER_REMINDER_UNIT[reminder.unit];
-  if (!reminder.time) return minutes;
-  return minutes - (reminder.time.hours * 60 + reminder.time.minutes);
-}
-
-/** Whether two reminders fire at the same moment, as "60min" and "1hour" do */
-export function isSameReminder(a: EventReminder, b: EventReminder): boolean {
-  return getReminderMinutes(a) === getReminderMinutes(b);
-}
-
-/**
- * Adds a reminder, keeping the list sorted from the one closest to the start
- * to the earliest. Returns `reminders` itself when one firing at the same
- * moment is already set.
- */
-export function addReminder(
-  reminders: EventReminder[],
-  reminder: EventReminder,
-): EventReminder[] {
-  if (reminders.some((r) => isSameReminder(r, reminder))) return reminders;
-  return [...reminders, reminder].sort(
-    (a, b) => getReminderMinutes(a) - getReminderMinutes(b),
-  );
-}
-
-/** Whether two reminder lists fire at the same moments, in any order */
-function isSameReminderList(
-  a: readonly EventReminder[],
-  b: readonly EventReminder[],
-): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((reminder) =>
-    b.some((other) => isSameReminder(reminder, other)),
-  );
-}
-
-/**
- * Moves an event to another calendar, as Notion Calendar does: an event
- * drawn in its calendar's color takes the new calendar's, and one that kept
- * its calendar's default reminders takes the new calendar's defaults. A
- * color or reminders set by hand stay. `calendarEmail` becomes the new
- * calendar's account.
- */
-export function moveEventToCalendar<TEvent extends DetailedCalendarEvent>(
-  event: TEvent,
-  to: CalendarInfo,
-  calendars: readonly CalendarInfo[],
-): TEvent {
-  const from = calendars.find((c) => c.id === event.calendarId);
-  const moved: TEvent = {
-    ...event,
-    calendarId: to.id,
-    calendarEmail: to.email,
-  };
-  if (event.color !== undefined && event.color === from?.color) {
-    moved.color = to.color;
-  }
-  if (
-    to.defaultReminders &&
-    from?.defaultReminders &&
-    isSameReminderList(event.reminders ?? [], from.defaultReminders)
-  ) {
-    moved.reminders = [...to.defaultReminders];
-  }
-  return moved;
-}
-
-/** Whether an event is on one of the hidden calendars. An event without a calendar always shows */
-function isOnHiddenCalendar(
-  event: DetailedCalendarEvent,
-  hiddenCalendarIds: readonly string[],
-): boolean {
-  return (
-    event.calendarId !== undefined &&
-    hiddenCalendarIds.includes(event.calendarId)
-  );
-}
-
-/**
- * The events left when some calendars are hidden: what to give
- * `CalendarProvider` so a hidden calendar's events leave every view. Gives
- * back the same array when nothing is hidden.
- */
-export function filterShownEvents<TEvent extends DetailedCalendarEvent>(
-  events: TEvent[],
-  hiddenCalendarIds: readonly string[],
-): TEvent[] {
-  if (hiddenCalendarIds.length === 0) return events;
-  return events.filter(
-    (event) => !isOnHiddenCalendar(event, hiddenCalendarIds),
-  );
-}
-
-/**
- * Every event again, after the provider changed the shown ones (its
- * `onEventsChange` only knows about those). Hidden events stay where they
- * are, a shown event takes its new value in place, one the provider dropped
- * is dropped, and new events go last. Keeping the order keeps events that
- * start together in the same columns after a calendar is hidden and shown
- * again.
- */
-export function mergeShownEvents<TEvent extends DetailedCalendarEvent>(
-  allEvents: TEvent[],
-  shownEvents: TEvent[],
-  hiddenCalendarIds: readonly string[],
-): TEvent[] {
-  if (hiddenCalendarIds.length === 0) return shownEvents;
-
-  const pending = new Map(shownEvents.map((event) => [event.id, event]));
-  const merged: TEvent[] = [];
-  for (const event of allEvents) {
-    if (isOnHiddenCalendar(event, hiddenCalendarIds)) {
-      merged.push(event);
-      continue;
-    }
-    const next = pending.get(event.id);
-    if (!next) continue;
-    merged.push(next);
-    pending.delete(event.id);
-  }
-  return [...merged, ...pending.values()];
-}

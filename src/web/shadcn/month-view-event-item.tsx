@@ -13,7 +13,7 @@ import {
 import type { CalendarEvent, EventColor } from "./calendar-types";
 import type { EventDetailsTriggerProps } from "./week-view-types";
 
-export interface MonthViewEventItemProps {
+interface MonthViewEventItemProps {
   event: CalendarEvent;
   isSelected?: boolean;
   isGhost?: boolean;
@@ -27,7 +27,6 @@ export interface MonthViewEventItemProps {
     e: React.PointerEvent<HTMLElement>,
     event: CalendarEvent,
   ) => void;
-  className?: string;
 }
 
 /** Left border color for each event color */
@@ -39,28 +38,6 @@ const borderColorStyles: Record<EventColor, string> = {
   blue: "bg-event-blue-border",
   purple: "bg-event-purple-border",
   gray: "bg-event-gray-border",
-};
-
-/** Event start time: the event's text token from estilo.css */
-const timeColorStyles: Record<EventColor, string> = {
-  red: "text-event-red",
-  orange: "text-event-orange",
-  yellow: "text-event-yellow",
-  green: "text-event-green",
-  blue: "text-event-blue",
-  purple: "text-event-purple",
-  gray: "text-event-gray",
-};
-
-/** Event title: the event's text token from estilo.css */
-const titleColorStyles: Record<EventColor, string> = {
-  red: "text-event-red",
-  orange: "text-event-orange",
-  yellow: "text-event-yellow",
-  green: "text-event-green",
-  blue: "text-event-blue",
-  purple: "text-event-purple",
-  gray: "text-event-gray",
 };
 
 /**
@@ -83,17 +60,14 @@ export function MonthViewEventItem({
   onClick,
   onContextMenu,
   onDragPointerDown,
-  className,
 }: MonthViewEventItemProps) {
-  const { calendars, hourCycle, locale } = useCalendarConfig();
-  const color = resolveEventColor(event, calendars);
+  const { locale } = useCalendarConfig();
+  const color = resolveEventColor(event);
   const borderColor = borderColorStyles[color];
-  const timeColor = timeColorStyles[color];
-  const titleColor = titleColorStyles[color];
   // `false` on the server and during hydration, so the markup matches
   const eventIsPast = useIsPast(event.end);
   // "9 AM" / "2:30 PM", or "09:00" / "14:30" on a 24-hour clock
-  const startTimeLabel = formatTime(event.start, hourCycle, locale);
+  const startTimeLabel = formatTime(event.start, locale);
 
   function handleClick(e: React.MouseEvent) {
     e.stopPropagation();
@@ -124,7 +98,7 @@ export function MonthViewEventItem({
       // Ghosts and the copy following the pointer are drag visuals, not events
       tabIndex={isGhost || isDragging ? -1 : 0}
       aria-hidden={isGhost || isDragging || undefined}
-      aria-label={getEventLabel(event, hourCycle, locale)}
+      aria-label={getEventLabel(event, locale)}
       aria-pressed={isSelected}
       {...(!isGhost && !isDragging && detailsTriggerProps)}
       data-event-id={isGhost || isDragging ? undefined : event.id}
@@ -143,7 +117,6 @@ export function MonthViewEventItem({
         isSelected && "bg-accent z-20",
         eventIsPast && "opacity-50",
         isGhost && "opacity-30 pointer-events-none",
-        className,
       )}
     >
       {/* Colored left border */}
@@ -162,16 +135,9 @@ export function MonthViewEventItem({
         isSelected={isSelected}
         isPast={eventIsPast}
         isDragging={isDragging}
-        isResizing={false}
         isCompact
         timeLabel={startTimeLabel}
         className={MONTH_ITEM_SLOT_CLASS}
-        fallback={
-          <span className="text-[0.6875rem] leading-tight truncate pl-1 pr-1">
-            <span className={timeColor}>{startTimeLabel}</span>{" "}
-            <span className={cn("font-bold", titleColor)}>{event.title}</span>
-          </span>
-        }
       />
     </div>
   );

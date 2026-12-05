@@ -2,7 +2,7 @@
 
 import React from "react";
 import { createPortal } from "react-dom";
-import { isSameDay, startOfDay, addDays } from "date-fns";
+import { isSameDay } from "date-fns";
 import { cn } from "@/shadcn/lib/utils";
 import { isPrimaryPress, usePointerGesture } from "@/shadcn/hooks/use-pointer-gesture";
 import {
@@ -14,13 +14,14 @@ import { CalendarEventItem } from "./calendar-event-item";
 import { useCalendarPopoverBoundary } from "./calendar-popover-context";
 import { useCalendarConfig } from "./calendar-provider";
 import type {
-  CalendarEvent,
-  EventDragState,
   EventItemPopoverProps,
-  EventResizeState,
-  PositionedEvent,
   WeekViewGridProps,
 } from "./week-view-types";
+import type {
+  CalendarEvent,
+  EventDragState,
+  PositionedEvent,
+} from "./calendar-types";
 
 /**
  * Max pointer travel (px) between pointerdown and click for a click on an
@@ -48,15 +49,9 @@ export function WeekViewGrid({
   onEventClick,
   selectedEventId,
   onEventCreate,
-  onSlotHover,
   dragState,
   onEventDragPointerDown,
-  resizeState,
-  onEventResizePointerDown,
-  onEventChange,
   onContextMenuOpenChange,
-  showEventPopover,
-  onEventPopoverExpand,
   onEventPopoverClose,
   highlightedDate,
   visibleStartIndex = 0,
@@ -104,21 +99,6 @@ export function WeekViewGrid({
       onEventCreate(getSlotRange(column, columnDate, clientY));
     },
     [onEventCreate, getSlotRange],
-  );
-
-  /**
-   * Reports the mouse's slot, where a paste goes. Pointer moves in a
-   * popover or menu bubble here through React portals: those are skipped,
-   * since their DOM is outside the column.
-   */
-  const handleColumnPointerMove = React.useCallback(
-    (e: React.PointerEvent<HTMLDivElement>, columnDate: Date) => {
-      if (!onSlotHover || e.pointerType !== "mouse") return;
-      if (!(e.target instanceof Node)) return;
-      if (!e.currentTarget.contains(e.target)) return;
-      onSlotHover(getSlotRange(e.currentTarget, columnDate, e.clientY));
-    },
-    [onSlotHover, getSlotRange],
   );
 
   /**
@@ -256,34 +236,15 @@ export function WeekViewGrid({
               selectedEventId={selectedEventId}
               dragState={dragState}
               onEventDragPointerDown={onEventDragPointerDown}
-              resizeState={resizeState}
-              onEventResizePointerDown={onEventResizePointerDown}
-              onEventChange={onEventChange}
               onContextMenuOpenChange={onContextMenuOpenChange}
-              showEventPopover={showEventPopover}
-              onEventPopoverExpand={onEventPopoverExpand}
               onEventPopoverClose={onEventPopoverClose}
               onColumnPointerDownCapture={handleColumnPointerDownCapture}
               onColumnPointerDown={handleColumnPointerDown}
-              onColumnPointerMove={handleColumnPointerMove}
               onColumnClick={handleColumnClick}
             />
           );
         })}
       </div>
-
-      {/* Resize placeholder overlay — rendered at grid level for cross-day support */}
-      {resizeState?.isResizing &&
-        !isSameDay(
-          resizeState.currentStartDate,
-          resizeState.currentEndDate,
-        ) && (
-          <ResizePlaceholderOverlay
-            days={days}
-            hourHeight={hourHeight}
-            resizeState={resizeState}
-          />
-        )}
 
       {/* Drag placeholder overlay — rendered at grid level for cross-column support */}
       {dragState?.isDragging && (
@@ -356,168 +317,6 @@ function DragPlaceholderOverlay({
               dragVariant="placeholder"
               overrideStart={dragState.currentStart}
               overrideEnd={dragState.currentEnd}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-interface ResizePlaceholderOverlayProps {
-  days: WeekViewGridProps["days"];
-  hourHeight: number;
-  resizeState: EventResizeState;
-}
-
-function ResizePlaceholderOverlay({
-  days,
-  hourHeight,
-  resizeState,
-}: ResizePlaceholderOverlayProps) {
-  if (resizeState.effectiveEdge === "bottom") {
-    return (
-      <BottomEdgeOverlay
-        days={days}
-        hourHeight={hourHeight}
-        resizeState={resizeState}
-      />
-    );
-  }
-
-  return (
-    <TopEdgeOverlay
-      days={days}
-      hourHeight={hourHeight}
-      resizeState={resizeState}
-    />
-  );
-}
-
-function BottomEdgeOverlay({
-  days,
-  hourHeight,
-  resizeState,
-}: ResizePlaceholderOverlayProps) {
-  const endDay = resizeState.currentEndDate;
-
-  const startColIndex = days.findIndex((d) =>
-    isSameDay(d.date, resizeState.currentStartDate),
-  );
-  const endColIndex = days.findIndex((d) => isSameDay(d.date, endDay));
-
-  if (startColIndex === -1 || endColIndex === -1) return null;
-  if (endColIndex <= startColIndex) return null;
-
-  return (
-    <div
-      aria-hidden
-      className="absolute inset-0 grid pointer-events-none"
-      style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}
-    >
-      {days.map((day, i) => {
-        // Skip start column (handled by DayEventsColumn) and columns outside range
-        if (i <= startColIndex || i > endColIndex) {
-          return <div key={day.date.toISOString()} />;
-        }
-
-        const isEndColumn = i === endColIndex;
-        const segmentPosition = isEndColumn
-          ? ("end" as const)
-          : ("middle" as const);
-
-        const midnight = startOfDay(day.date);
-        const overrideStart = midnight;
-        const overrideEnd = isEndColumn
-          ? resizeState.currentEnd
-          : addDays(midnight, 1);
-
-        const positioned: PositionedEvent = {
-          event: resizeState.event,
-          top: 0,
-          height: 0,
-          left: 0,
-          width: 92,
-          column: 0,
-          totalColumns: 1,
-          segmentPosition,
-        };
-
-        return (
-          <div key={day.date.toISOString()} className="relative">
-            <CalendarEventItem
-              positionedEvent={positioned}
-              hourHeight={hourHeight}
-              isSelected
-              isResizing
-              overrideStart={overrideStart}
-              overrideEnd={overrideEnd}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function TopEdgeOverlay({
-  days,
-  hourHeight,
-  resizeState,
-}: ResizePlaceholderOverlayProps) {
-  const startDay = resizeState.currentStartDate;
-
-  const startColIndex = days.findIndex((d) => isSameDay(d.date, startDay));
-  const endColIndex = days.findIndex((d) =>
-    isSameDay(d.date, resizeState.currentEndDate),
-  );
-
-  if (startColIndex === -1 || endColIndex === -1) return null;
-  if (endColIndex <= startColIndex) return null;
-
-  return (
-    <div
-      aria-hidden
-      className="absolute inset-0 grid pointer-events-none"
-      style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}
-    >
-      {days.map((day, i) => {
-        // Skip end column (handled by DayEventsColumn) and columns outside range
-        if (i < startColIndex || i >= endColIndex) {
-          return <div key={day.date.toISOString()} />;
-        }
-
-        const isStartColumn = i === startColIndex;
-        const segmentPosition = isStartColumn
-          ? ("start" as const)
-          : ("middle" as const);
-
-        const midnight = startOfDay(day.date);
-        const overrideStart = isStartColumn
-          ? resizeState.currentStart
-          : midnight;
-        const overrideEnd = addDays(midnight, 1);
-
-        const positioned: PositionedEvent = {
-          event: resizeState.event,
-          top: 0,
-          height: 0,
-          left: 0,
-          width: 92,
-          column: 0,
-          totalColumns: 1,
-          segmentPosition,
-        };
-
-        return (
-          <div key={day.date.toISOString()} className="relative">
-            <CalendarEventItem
-              positionedEvent={positioned}
-              hourHeight={hourHeight}
-              isSelected
-              isResizing
-              overrideStart={overrideStart}
-              overrideEnd={overrideEnd}
             />
           </div>
         );
@@ -600,16 +399,9 @@ interface DayEventsColumnProps extends EventItemPopoverProps {
   selectedEventId?: string;
   dragState?: EventDragState;
   onEventDragPointerDown?: WeekViewGridProps["onEventDragPointerDown"];
-  resizeState?: EventResizeState;
-  onEventResizePointerDown?: WeekViewGridProps["onEventResizePointerDown"];
-  onEventChange?: (event: CalendarEvent) => void;
   onContextMenuOpenChange?: (open: boolean) => void;
   onColumnPointerDownCapture?: () => void;
   onColumnPointerDown?: (
-    e: React.PointerEvent<HTMLDivElement>,
-    columnDate: Date,
-  ) => void;
-  onColumnPointerMove?: (
     e: React.PointerEvent<HTMLDivElement>,
     columnDate: Date,
   ) => void;
@@ -643,16 +435,10 @@ function DayEventsColumn({
   selectedEventId,
   dragState,
   onEventDragPointerDown,
-  resizeState,
-  onEventResizePointerDown,
-  onEventChange,
   onContextMenuOpenChange,
-  showEventPopover,
-  onEventPopoverExpand,
   onEventPopoverClose,
   onColumnPointerDownCapture,
   onColumnPointerDown,
-  onColumnPointerMove,
   onColumnClick,
 }: DayEventsColumnProps) {
   return (
@@ -663,7 +449,6 @@ function DayEventsColumn({
       className="relative h-full pointer-events-auto"
       onPointerDownCapture={onColumnPointerDownCapture}
       onPointerDown={(e) => onColumnPointerDown?.(e, columnDate)}
-      onPointerMove={(e) => onColumnPointerMove?.(e, columnDate)}
       onClick={(e) => onColumnClick?.(e, columnDate)}
     >
       {events.map((positionedEvent) => {
@@ -675,73 +460,6 @@ function DayEventsColumn({
           return renderColumnGhost(positionedEvent, hourHeight);
         }
 
-        const isBeingResized =
-          resizeState?.isResizing && resizeState.eventId === eventId;
-
-        if (isBeingResized) {
-          const { effectiveEdge, currentStartDate, currentEndDate } =
-            resizeState;
-          const isCrossDay = !isSameDay(currentStartDate, currentEndDate);
-
-          // Determine if this column is the anchor column
-          const isAnchorColumn =
-            (effectiveEdge === "bottom" &&
-              isSameDay(columnDate, currentStartDate)) ||
-            (effectiveEdge === "top" && isSameDay(columnDate, currentEndDate));
-
-          // Check if this column is within the new range at all
-          const colTime = columnDate.getTime();
-          const inRange =
-            colTime >= currentStartDate.getTime() &&
-            colTime <= currentEndDate.getTime();
-
-          // Non-anchor columns with original segments: render as ghost
-          // Columns outside new range with original segments: render as ghost
-          if (!isAnchorColumn || !inRange) {
-            return renderColumnGhost(positionedEvent, hourHeight);
-          }
-
-          // Anchor column rendering
-          let displayStart: Date;
-          let displayEnd: Date;
-          let segmentPosition: "start" | "middle" | "end" | "full";
-
-          if (!isCrossDay) {
-            // Same day: show currentStart to currentEnd
-            displayStart = resizeState.currentStart;
-            displayEnd = resizeState.currentEnd;
-            segmentPosition = "full";
-          } else if (effectiveEdge === "bottom") {
-            // Anchor is start column: show currentStart to end-of-day
-            displayStart = resizeState.currentStart;
-            displayEnd = addDays(startOfDay(columnDate), 1);
-            segmentPosition = "start";
-          } else {
-            // Anchor is end column: show start-of-day to currentEnd
-            displayStart = startOfDay(columnDate);
-            displayEnd = resizeState.currentEnd;
-            segmentPosition = "end";
-          }
-
-          const resizePositioned = { ...positionedEvent, segmentPosition };
-
-          return (
-            <React.Fragment key={eventId}>
-              {renderColumnGhost(positionedEvent, hourHeight)}
-              <CalendarEventItem
-                key={`${eventId}-resizing`}
-                positionedEvent={resizePositioned}
-                hourHeight={hourHeight}
-                isSelected={isCrossDay || eventId === selectedEventId}
-                isResizing
-                overrideStart={displayStart}
-                overrideEnd={displayEnd}
-                onEventChange={onEventChange}
-              />
-            </React.Fragment>
-          );
-        }
-
         return (
           <CalendarEventItem
             key={eventId}
@@ -750,11 +468,7 @@ function DayEventsColumn({
             isSelected={eventId === selectedEventId}
             onClick={onEventClick}
             onDragPointerDown={onEventDragPointerDown}
-            onResizePointerDown={onEventResizePointerDown}
-            onEventChange={onEventChange}
             onContextMenuOpenChange={onContextMenuOpenChange}
-            showEventPopover={showEventPopover}
-            onEventPopoverExpand={onEventPopoverExpand}
             onEventPopoverClose={onEventPopoverClose}
           />
         );

@@ -11,24 +11,21 @@ import {
   useFloating,
 } from "@floating-ui/react-dom";
 import type { Placement } from "@floating-ui/react-dom";
-import { PanelRightIcon, X } from "lucide-react";
 
 import { cn } from "@/shadcn/lib/utils";
 import { focusEventElement } from "@/shadcn/hooks/use-event-keyboard";
 import { usePopoverDismiss } from "@/shadcn/hooks/use-popover-dismiss";
-import { Button } from "@/shadcn/ui/button";
-import { EventDetailPanel } from "./event-detail-panel";
 import {
   isInsideCalendarPopover,
   useCalendarPopoverBoundary,
 } from "./calendar-popover-context";
-import {
-  useCalendarEventActions,
-  useCalendarRenderSlots,
-  useCalendarSeries,
-} from "./calendar-provider";
-import { useEventTitleFocus } from "./event-title-focus-context";
-import type { CalendarEvent, EventPopoverAnchor } from "./week-view-types";
+import { useCalendarRenderSlots } from "./calendar-provider";
+import type {
+  EventPopoverAnchor,
+} from "./week-view-types";
+import type {
+  CalendarEvent,
+} from "./calendar-types";
 
 /** Gap between the anchor and the popover, in px */
 const POPOVER_SIDE_OFFSET = 8;
@@ -106,10 +103,7 @@ interface EventDetailPopoverProps {
    * focus on it don't close the popover, since its own click does.
    */
   triggerRef?: React.RefObject<Element | null>;
-  onEventChange?: (event: CalendarEvent) => void;
   onClose: () => void;
-  /** Callback for the expand button (e.g. dock to a side panel). Hidden when absent. */
-  onExpand?: () => void;
   /** Which side to prefer for the popover. Defaults to "right". */
   side?: "right" | "bottom" | "left" | "top";
   /** Alignment along the side axis. Defaults to "center". */
@@ -133,21 +127,14 @@ export function EventDetailPopover({
   id,
   anchor,
   triggerRef,
-  onEventChange,
   onClose,
-  onExpand,
   side = "right",
   align = "center",
   collisionPaddingTop,
 }: EventDetailPopoverProps) {
   const { boundary, headerHeight, view } = useCalendarPopoverBoundary();
-  const { pendingEventId, clearPending } = useEventTitleFocus();
   const { renderEventDetails } = useCalendarRenderSlots();
-  const series = useCalendarSeries();
-  const eventActions = useCalendarEventActions();
   const panelRef = React.useRef<HTMLDivElement>(null);
-  /** Just created by click-to-create: its title should be focused */
-  const isNew = pendingEventId === event.id;
 
   /**
    * In day view the event trigger spans the full grid width, leaving no room
@@ -230,50 +217,6 @@ export function EventDetailPopover({
     onDismiss: onClose,
   });
 
-  // Custom details get `isNew` for one render; the default panel clears the
-  // request itself once it has focused the title
-  React.useEffect(() => {
-    if (!renderEventDetails || !isNew) return;
-    clearPending();
-  }, [renderEventDetails, isNew, clearPending]);
-
-  // The provider works out the selected event's series neighbors; the
-  // arrows are disabled at the series' ends
-  const isSeriesEvent = series.eventId === event.id;
-  const previousInSeries = isSeriesEvent ? series.previousInSeries : null;
-  const nextInSeries = isSeriesEvent ? series.nextInSeries : null;
-
-  const popoverHeaderActions = (
-    <>
-      {onExpand && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 text-[#C7C5C1] dark:text-[#595959]"
-          onClick={(e) => {
-            e.stopPropagation();
-            onExpand();
-          }}
-          title="Abrir no painel"
-        >
-          <PanelRightIcon className="size-4" />
-        </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-7 text-[#C7C5C1] dark:text-[#595959]"
-        onClick={(e) => {
-          e.stopPropagation();
-          onClose();
-        }}
-        title="Fechar"
-      >
-        <X className="size-4" />
-      </Button>
-    </>
-  );
-
   // The provider measures its boundary after it mounts. Until then there is
   // nothing to place the panel against, and no way to tell whether the
   // calendar sits in a dialog: rendering once that is known keeps the panel
@@ -312,41 +255,7 @@ export function EventDetailPopover({
         "animate-in fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
       )}
     >
-      {renderEventDetails ? (
-        renderEventDetails({ event, close: onClose, isNew })
-      ) : (
-        <EventDetailPanel
-          event={event}
-          onEventChange={onEventChange}
-          onPrevWeek={
-            previousInSeries
-              ? () => series.showSeriesOccurrence(previousInSeries)
-              : undefined
-          }
-          onNextWeek={
-            nextInSeries
-              ? () => series.showSeriesOccurrence(nextInSeries)
-              : undefined
-          }
-          onCut={
-            eventActions ? () => eventActions.cutEvent(event.id) : undefined
-          }
-          onCopy={
-            eventActions ? () => eventActions.copyEvent(event.id) : undefined
-          }
-          onDuplicate={
-            eventActions
-              ? () => eventActions.duplicateEvent(event.id)
-              : undefined
-          }
-          onDelete={
-            eventActions ? () => eventActions.deleteEvent(event.id) : undefined
-          }
-          headerActions={popoverHeaderActions}
-          autoFocusTitle={isNew}
-          onTitleAutoFocused={clearPending}
-        />
-      )}
+      {renderEventDetails({ event, close: onClose })}
     </div>,
     portalContainer,
   );

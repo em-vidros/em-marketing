@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { emOrdem, idDaImagem, urlDaMidia } from "../../db";
 import { definirHeadline, escreverLegenda } from "../../domain/caption";
-import { deriveStory, generate3Arts, PILARES, type Brief } from "../../domain/art/pipeline";
+import { deriveStory, generate3Arts, PILARES } from "../../domain/art/pipeline";
 import { temErro } from "../../domain/brand/validate";
 import { montarBrief, PUBLICOS } from "../../domain/publico";
 import { buscarFotos, pegarFoto, prepararFoto } from "../../domain/fotos";
@@ -17,7 +17,6 @@ import {
   postDaConversa,
   proximoPasso,
   transicionar,
-  type Arte,
   type Evento,
   type EtapaPost,
   type FotoReal,

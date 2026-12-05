@@ -107,7 +107,6 @@ export function eventoDe(item: ItemNaTela): EventoDoCalendario {
     title: item.tipo === "rascunho" ? "Novo" : tituloDe(item),
     color: regra.cor(item),
     draggable: regra.movel(item),
-    resizable: false,
     item,
   };
   if (minutos === null) return { ...base, start: paraParede(dia, 0), end: paraParede(dia, 1439), isAllDay: true };

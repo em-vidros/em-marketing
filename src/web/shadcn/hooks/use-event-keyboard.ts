@@ -4,7 +4,6 @@ import { useCallback } from "react";
 
 import { useCalendar, useCalendarConfig } from "@/shadcn/calendar-provider";
 import { getKeyboardEventChange } from "@/shadcn/lib/event-utils";
-import { findEventOrOccurrence } from "@/shadcn/lib/recurrence";
 
 interface UseEventKeyboardOptions {
   /** Element holding the view's events; focus is put back on an event inside it */
@@ -17,7 +16,7 @@ interface UseEventKeyboardOptions {
   revealDay: (date: Date) => void;
 }
 
-/** Arrow keys that, with Alt, move (or with Alt+Shift, resize) the focused event */
+/** Arrow keys that, with Alt, move the focused event */
 const EVENT_MOVE_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -70,8 +69,7 @@ function keepInView(element: HTMLElement, scroller: HTMLElement | null) {
  * root. On a focused event (an element with `data-event-id`):
  *
  * - Alt+ArrowLeft/Right moves it a day; Alt+ArrowUp/Down moves it one
- *   `snapMinutes` step (a week in month view); Alt+Shift+ArrowUp/Down
- *   resizes its end (see `getKeyboardEventChange`)
+ *   `snapMinutes` step (a week in month view) (see `getKeyboardEventChange`)
  * - Enter, Space and Escape keep focus on it while its popover opens or closes
  *
  * Handled keys don't reach the calendar shortcuts (where arrows change the
@@ -133,18 +131,10 @@ export function useEventKeyboard({
       e.preventDefault();
       e.stopPropagation();
 
-      const event = findEventOrOccurrence(events, eventId);
-      if (!event) return;
-      if (e.shiftKey ? event.resizable === false : event.draggable === false) {
-        return;
-      }
-      const changed = getKeyboardEventChange(
-        event,
-        e.key,
-        e.shiftKey,
-        view,
-        config,
-      );
+      const event = events.find((ev) => ev.id === eventId);
+      // Alt+Shift+Arrow is swallowed and moves nothing
+      if (!event || e.shiftKey || event.draggable === false) return;
+      const changed = getKeyboardEventChange(event, e.key, view, config);
       if (!changed) return;
 
       updateEvent(changed);

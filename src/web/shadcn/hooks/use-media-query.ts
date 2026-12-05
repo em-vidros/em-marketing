@@ -12,7 +12,7 @@ function getServerSnapshot(): boolean {
  *
  * Returns `false` during server rendering and hydration, then the live value.
  */
-export function useMediaQuery(query: string): boolean {
+function useMediaQuery(query: string): boolean {
   const subscribe = React.useCallback(
     (onChange: () => void) => {
       const mql = window.matchMedia(query);

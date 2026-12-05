@@ -11,7 +11,7 @@ import type {
   CalendarEvent,
   EventDragState,
   PointerGestureStart,
-} from "@/shadcn/week-view-types";
+} from "@/shadcn/calendar-types";
 
 interface UseEventDragOptions {
   hourHeight: number;

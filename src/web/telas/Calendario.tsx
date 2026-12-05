@@ -121,7 +121,6 @@ export function Calendario({ abrirMenu }: { abrirMenu: () => void }) {
         setVisao(nova);
       }}
       locale={ptBR}
-      hourCycle={24}
       weekStartsOn={0}
       createEvent={criarEvento}
       onEventUpdate={aoMudarEvento}

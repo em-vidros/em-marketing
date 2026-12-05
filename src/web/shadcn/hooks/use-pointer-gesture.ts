@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import type { PointerGestureStart } from "@/shadcn/week-view-types";
+import type {
+  PointerGestureStart,
+} from "@/shadcn/calendar-types";
 
 interface UsePointerGestureOptions {
   /**
@@ -26,13 +28,13 @@ interface UsePointerGestureReturn {
 }
 
 /** How long (ms) a finger must rest before a touch drag, resize or create starts */
-export const LONG_PRESS_DELAY_MS = 350;
+const LONG_PRESS_DELAY_MS = 350;
 
 /**
  * How far (px) a finger may move during the long press. Moving further
  * cancels it, so the gesture scrolls instead.
  */
-export const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
+const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 
 /**
  * How long (ms) after a touch gesture ends its follow-up mousedown, click

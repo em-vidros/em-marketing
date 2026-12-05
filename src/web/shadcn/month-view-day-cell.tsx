@@ -26,7 +26,7 @@ import { useCalendarConfig } from "./calendar-provider";
 import { MonthViewEventItem } from "./month-view-event-item";
 import { MonthViewEventBar } from "./month-view-event-bar";
 
-export interface MonthViewDayCellProps {
+interface MonthViewDayCellProps {
   date: Date;
   currentMonth: Date;
   barSlots: MonthCellSlot[];
@@ -41,26 +41,12 @@ export interface MonthViewDayCellProps {
     e: React.PointerEvent<HTMLElement>,
     event: CalendarEvent,
   ) => void;
-  onResizePointerDown?: (
-    e: React.PointerEvent<HTMLElement>,
-    event: CalendarEvent,
-    edge: "left" | "right",
-  ) => void;
   selectedEventId?: string;
   dragEventId?: string;
-  /** ID of the event currently being resized (renders as selected) */
-  resizeEventId?: string;
   dragTargetDate?: Date;
   dragEvent?: CalendarEvent;
-  /** Whether the selected event shows its details popover */
-  showEventPopover?: boolean;
-  onEventChange?: (event: CalendarEvent) => void;
-  /** Callback for the popover's expand button (hidden when absent) */
-  onEventPopoverExpand?: () => void;
-  /** Callback to close the popover (clears the selection) */
   /** Closes the given event's popover (clears it only while it is still selected) */
   onEventPopoverClose?: (eventId: string) => void;
-  className?: string;
 }
 
 /** Returns the full month name for first-of-month labels */
@@ -90,20 +76,14 @@ export function MonthViewDayCell({
   onDayNumberClick,
   onBackgroundClick,
   onDragPointerDown,
-  onResizePointerDown,
   selectedEventId,
   dragEventId,
-  resizeEventId,
   dragTargetDate,
   dragEvent,
-  showEventPopover,
-  onEventChange,
-  onEventPopoverExpand,
   onEventPopoverClose,
-  className,
 }: MonthViewDayCellProps) {
   const dayNumber = date.getDate();
-  const { calendars, locale } = useCalendarConfig();
+  const { locale } = useCalendarConfig();
   /** The cell: the selected event's details popover opens beside it */
   const cellRef = useRef<HTMLDivElement>(null);
   /** The selected event's details popover, for its event's `aria-controls` */
@@ -119,7 +99,7 @@ export function MonthViewDayCell({
   // For multi-day bars that span across week rows, only show the popover
   // on the cell matching the event's true start date to avoid duplicates.
   const selectedCellEvent =
-    selectedEventId && showEventPopover && !dragEventId && !resizeEventId
+    selectedEventId && !dragEventId
       ? (() => {
           for (const slot of barSlots) {
             if (
@@ -141,7 +121,6 @@ export function MonthViewDayCell({
   /** ARIA for an event in this cell: the selected one controls the popover */
   const detailsTriggerProps = (eventId: string) =>
     getEventDetailsTriggerProps({
-      showEventPopover: showEventPopover ?? false,
       showPopover: selectedCellEvent?.id === eventId,
       detailsId,
     });
@@ -152,7 +131,7 @@ export function MonthViewDayCell({
     dragEvent &&
     isSameDay(date, dragTargetDate);
   const placeholderBorder = dragEvent
-    ? placeholderBorderStyles[resolveEventColor(dragEvent, calendars)]
+    ? placeholderBorderStyles[resolveEventColor(dragEvent)]
     : "border-event-blue-border";
 
   // Calculate placeholder span for multi-day events
@@ -192,7 +171,6 @@ export function MonthViewDayCell({
       className={cn(
         "flex flex-col border-b border-r border-border min-w-0",
         isWeekend && "bg-calendar-weekend",
-        className,
       )}
     >
       {/* Day number — right-aligned like Notion Calendar */}
@@ -250,17 +228,12 @@ export function MonthViewDayCell({
                         colSpan={slot.colSpan}
                         roundedLeft={slot.roundedLeft}
                         roundedRight={slot.roundedRight}
-                        isSelected={
-                          selectedEventId === slot.event.id ||
-                          resizeEventId === slot.event.id
-                        }
+                        isSelected={selectedEventId === slot.event.id}
                         isGhost={dragEventId === slot.event.id}
-                        isResizing={resizeEventId === slot.event.id}
                         detailsTriggerProps={detailsTriggerProps(slot.event.id)}
                         onClick={onEventClick}
                         onContextMenu={onContextMenu}
                         onDragPointerDown={onDragPointerDown}
-                        onResizePointerDown={onResizePointerDown}
                       />
                     </div>
                   );
@@ -274,12 +247,10 @@ export function MonthViewDayCell({
                       roundedLeft={slot.roundedLeft}
                       roundedRight={slot.roundedRight}
                       isSelected={selectedEventId === slot.event.id}
-                      isResizing={resizeEventId === slot.event.id}
                       detailsTriggerProps={detailsTriggerProps(slot.event.id)}
                       onClick={onEventClick}
                       onContextMenu={onContextMenu}
                       onDragPointerDown={onDragPointerDown}
-                      onResizePointerDown={onResizePointerDown}
                     />
                   </div>
                 );
@@ -356,9 +327,7 @@ export function MonthViewDayCell({
           event={selectedCellEvent}
           id={detailsId}
           anchor={cellRef}
-          onEventChange={onEventChange}
           onClose={() => onEventPopoverClose?.(selectedCellEvent.id)}
-          onExpand={onEventPopoverExpand}
           side="right"
           align="start"
         />

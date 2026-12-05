@@ -6,30 +6,19 @@ import {
   useCallback,
   useState,
   useEffect,
-  useLayoutEffect,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  addDays,
-  addWeeks,
-  isWeekend,
-  startOfDay,
-  startOfMonth,
-} from "date-fns";
+import { addDays, addWeeks, startOfDay, startOfMonth } from "date-fns";
 
-import { cn } from "@/shadcn/lib/utils";
 import { useMonthEventDrag } from "@/shadcn/hooks/use-month-event-drag";
-import { useMonthEventResize } from "@/shadcn/hooks/use-month-event-resize";
 import { useVerticalScroll } from "@/shadcn/hooks/use-vertical-scroll";
 import { useEventKeyboard } from "@/shadcn/hooks/use-event-keyboard";
 import {
   MONTH_VIEW_ROWS,
   generateConsecutiveWeeks,
   generateWeekRow,
-  parseCellDate,
+  isMultiDayEvent,
 } from "@/shadcn/lib/event-utils";
-import { isMultiDayEvent } from "@/shadcn/lib/event-utils";
-import { expandRecurringEvents } from "@/shadcn/lib/recurrence";
 import { MonthViewGrid } from "./month-view-grid";
 import { MonthViewEventBar } from "./month-view-event-bar";
 import { MonthViewEventItem } from "./month-view-event-item";
@@ -38,14 +27,12 @@ import {
   CalendarPopoverBoundaryProvider,
   isEventInsideCalendarPopover,
 } from "./calendar-popover-context";
-import { CalendarLoadingBar } from "./calendar-loading-bar";
 import {
   useCalendar,
   useCalendarConfig,
   useCalendarViewSync,
 } from "./calendar-provider";
 import type { CalendarEvent } from "./calendar-types";
-import type { MonthViewProps } from "./week-view-types";
 import type { MonthWeekRow } from "@/shadcn/lib/event-utils";
 
 /** Base buffer rows on each side (extends dynamically with scroll distance) */
@@ -58,19 +45,13 @@ interface ContextMenuState {
 }
 
 /**
- * Month grid calendar. Date, events, selection and view settings come from
- * the surrounding CalendarProvider.
+ * Month grid calendar. Date, events and selection come from the surrounding
+ * CalendarProvider.
  */
-export function MonthView({
-  showEventPopover = true,
-  onEventPopoverExpand,
-  className,
-}: MonthViewProps) {
+export function MonthView() {
   const {
-    view,
     currentDate,
     events,
-    viewSettings,
     weekStartsOn,
     selectedEvent,
     selectEvent,
@@ -78,26 +59,14 @@ export function MonthView({
     updateEvent,
     goToDate,
     showDay,
-    loading,
   } = useCalendar();
   const { locale } = useCalendarConfig();
-  const {
-    reportView,
-    reportDisplayMonth,
-    closeEventPopover,
-    reportPasteTarget,
-  } = useCalendarViewSync();
-  /**
-   * Whether the provider navigates by month. False for the commit before it
-   * adopts this view (on mount, or right after a switch it doesn't follow).
-   */
-  const isProviderInSync = view === "month";
+  const { reportDisplayMonth, closeEventPopover } = useCalendarViewSync();
   const boundaryRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
 
   const selectedEventId = selectedEvent?.id;
-  const { showWeekends, showWeekNumbers } = viewSettings;
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
@@ -122,34 +91,19 @@ export function MonthView({
     return startOfMonth(midDate);
   }, [weekRows, currentDate]);
 
-  // Tell the provider which view is on screen. `reportView` changes with the
-  // provider's state, so this also re-checks after every switch. A layout
-  // effect: the provider adopts month view before the first paint.
-  useLayoutEffect(() => {
-    reportView({ view: "month" });
-  }, [reportView]);
-
-  // Report the display month to the provider (header and sidebar sync). Not
-  // while it is adopting this view: the date is about to change.
+  // Report the display month to the provider (header sync)
   useEffect(() => {
-    if (!isProviderInSync) return;
     reportDisplayMonth(displayMonth);
-  }, [isProviderInSync, displayMonth, reportDisplayMonth]);
+  }, [displayMonth, reportDisplayMonth]);
 
   // Weekday columns in display order, starting on `weekStartsOn`, named in
   // the calendar's locale ("Sun", "Mon") like the rows' days
-  const dayNames = useMemo(() => {
-    const firstWeek = weekRows[0]?.days ?? [];
-    const visibleDays = showWeekends
-      ? firstWeek
-      : firstWeek.filter((day) => !isWeekend(day.date));
-    return visibleDays.map((day) => day.dayName);
-  }, [weekRows, showWeekends]);
+  const dayNames = useMemo(
+    () => (weekRows[0]?.days ?? []).map((day) => day.dayName),
+    [weekRows],
+  );
 
-  const colCount = dayNames.length;
-  const gridTemplateColumns = showWeekNumbers
-    ? `2rem repeat(${colCount}, minmax(0, 1fr))`
-    : `repeat(${colCount}, minmax(0, 1fr))`;
+  const gridTemplateColumns = `repeat(${dayNames.length}, minmax(0, 1fr))`;
 
   const handleEventClick = useCallback(
     (event: CalendarEvent) => selectEvent(event.id),
@@ -163,16 +117,8 @@ export function MonthView({
     onEventClick: handleEventClick,
   });
 
-  const { resizeState, handleResizePointerDown } = useMonthEventResize({
-    gridRef,
-    events,
-    onEventChange: updateEvent,
-  });
-
   const isDragging = dragState?.isDragging ?? false;
   const dragEventId = isDragging ? dragState?.eventId : undefined;
-  const isResizing = resizeState?.isResizing ?? false;
-  const resizeEventId = isResizing ? resizeState?.eventId : undefined;
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const visibleRowCount = weekRows.length;
@@ -206,16 +152,12 @@ export function MonthView({
       containerRef: scrollContainerRef,
       rowHeight,
       onNavigate: handleScrollNavigate,
-      disabled: isDragging || isResizing,
+      disabled: isDragging,
     });
 
   // Detect external currentDate changes (button/keyboard nav) and trigger slide animation
   const prevDateRef = useRef(currentDate);
-  const wasProviderInSyncRef = useRef(isProviderInSync);
   useEffect(() => {
-    const wasProviderInSync = wasProviderInSyncRef.current;
-    wasProviderInSyncRef.current = isProviderInSync;
-
     if (scrollNavigatedRef.current) {
       scrollNavigatedRef.current = false;
       prevDateRef.current = currentDate;
@@ -226,9 +168,6 @@ export function MonthView({
     prevDateRef.current = currentDate;
 
     if (prevDate.getTime() === currentDate.getTime()) return;
-    // Dates set while the provider adopts this view (an undone switch, such
-    // as "+N more" without a week view to open) are not navigation
-    if (!wasProviderInSync || !isProviderInSync) return;
 
     // Calculate how many weeks changed
     const weeksDelta = Math.round(
@@ -238,7 +177,7 @@ export function MonthView({
     if (weeksDelta !== 0) {
       triggerSlideAnimation(weeksDelta);
     }
-  }, [currentDate, isProviderInSync, triggerSlideAnimation]);
+  }, [currentDate, triggerSlideAnimation]);
 
   /** Whether a day is in one of the on-screen week rows */
   const isDayVisible = useCallback(
@@ -292,27 +231,6 @@ export function MonthView({
     return rows;
   }, [weekRows, dynamicBuffer, weekStartsOn, locale]);
 
-  // What the grid draws: repeating events on each of their dates in the
-  // buffered rows, generated for them and never stored (ADR-007)
-  const rangeStartTime = startOfDay(
-    bufferedWeekRows[0]?.days[0]?.date ?? currentDate,
-  ).getTime();
-  const rangeEndTime = addWeeks(
-    startOfDay(
-      bufferedWeekRows[bufferedWeekRows.length - 1]?.days[0]?.date ??
-        currentDate,
-    ),
-    1,
-  ).getTime();
-  const expandedEvents = useMemo(
-    () =>
-      expandRecurringEvents(events, {
-        start: new Date(rangeStartTime),
-        end: new Date(rangeEndTime),
-      }),
-    [events, rangeStartTime, rangeEndTime],
-  );
-
   // Base offset hides the top buffer; scrollOffset + slideOffset shift within
   const baseTranslateY = -(dynamicBuffer * rowHeight);
   const transformY = baseTranslateY + scrollOffset + slideOffset;
@@ -320,24 +238,6 @@ export function MonthView({
     transform: `translateY(${transformY}px)`,
     transition: isAnimating ? "transform 200ms ease-out" : undefined,
   };
-
-  // During resize, substitute the resized event's dates so the grid
-  // recalculates layout in real-time (live preview with reflow).
-  // Keep isAllDay true so the event stays rendered as a bar even when
-  // resized down to a single day.
-  const displayEvents = useMemo(() => {
-    if (!isResizing || !resizeState) return expandedEvents;
-    return expandedEvents.map((ev) =>
-      ev.id === resizeState.eventId
-        ? {
-            ...ev,
-            start: resizeState.currentStart,
-            end: resizeState.currentEnd,
-            isAllDay: true,
-          }
-        : ev,
-    );
-  }, [expandedEvents, isResizing, resizeState]);
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent, event: CalendarEvent) => {
@@ -362,18 +262,6 @@ export function MonthView({
     [clearSelection],
   );
 
-  /** Reports the day under the mouse, where a paste goes */
-  const handleRootPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.pointerType !== "mouse" || !(e.target instanceof Element)) return;
-      const cell = e.target.closest<HTMLElement>("[data-date]");
-      const value = cell?.dataset.date;
-      if (!value) return;
-      reportPasteTarget({ date: parseCellDate(value), hasTime: false });
-    },
-    [reportPasteTarget],
-  );
-
   return (
     <CalendarPopoverBoundaryProvider
       boundaryRef={boundaryRef}
@@ -382,10 +270,8 @@ export function MonthView({
     >
       <div
         ref={boundaryRef}
-        className={cn("flex h-full flex-col overflow-hidden", className)}
-        aria-busy={loading || undefined}
+        className="flex h-full flex-col overflow-hidden"
         onClick={handleRootClick}
-        onPointerMove={handleRootPointerMove}
         onKeyDown={handleEventKeyDown}
       >
         {/* Day-of-week header — right-aligned to match day number positions */}
@@ -394,11 +280,6 @@ export function MonthView({
           className="relative border-b border-border bg-background"
           style={{ display: "grid", gridTemplateColumns }}
         >
-          {showWeekNumbers && (
-            <div className="py-2 text-center text-[11px] text-muted-foreground">
-              w
-            </div>
-          )}
           {dayNames.map((name) => (
             <div
               key={name}
@@ -407,32 +288,24 @@ export function MonthView({
               {name}
             </div>
           ))}
-          {loading && <CalendarLoadingBar />}
         </div>
 
         {/* Month grid — fills remaining space */}
         <div ref={scrollContainerRef} className="flex-1 overflow-hidden">
           <MonthViewGrid
             weekRows={bufferedWeekRows}
-            events={displayEvents}
+            events={events}
             currentMonth={displayMonth}
-            showWeekNumbers={showWeekNumbers}
-            showWeekends={showWeekends}
             onEventClick={handleEventClick}
             onContextMenu={handleContextMenu}
             onMoreClick={showDay}
             onDayNumberClick={showDay}
             onBackgroundClick={clearSelection}
             onDragPointerDown={handleDragPointerDown}
-            onResizePointerDown={handleResizePointerDown}
             selectedEventId={selectedEventId}
             dragEventId={dragEventId}
-            resizeEventId={resizeEventId}
             dragTargetDate={isDragging ? dragState?.targetDate : undefined}
             dragEvent={isDragging ? dragState?.event : undefined}
-            showEventPopover={showEventPopover}
-            onEventChange={updateEvent}
-            onEventPopoverExpand={onEventPopoverExpand}
             onEventPopoverClose={closeEventPopover}
             visibleRowCount={visibleRowCount}
             visibleRowStart={dynamicBuffer}
@@ -447,7 +320,6 @@ export function MonthView({
             event={contextMenu.event}
             position={{ x: contextMenu.x, y: contextMenu.y }}
             onClose={() => setContextMenu(null)}
-            onEventChange={updateEvent}
           />
         )}
 

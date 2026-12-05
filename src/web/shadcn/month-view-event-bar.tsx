@@ -9,9 +9,6 @@ import { getEventLabel, resolveEventColor } from "@/shadcn/lib/event-utils";
 import type { CalendarEvent, EventColor } from "./calendar-types";
 import type { EventDetailsTriggerProps } from "./week-view-types";
 
-/** Width in pixels of the resize hotzone at each edge */
-const RESIZE_HOTZONE_PX = 6;
-
 /**
  * Box for custom `renderEventContent` output: above the background layers,
  * filling the bar (side insets match the default title's)
@@ -19,7 +16,7 @@ const RESIZE_HOTZONE_PX = 6;
 const MONTH_BAR_SLOT_CLASS =
   "relative flex h-full min-w-0 flex-1 items-center overflow-hidden";
 
-export interface MonthViewEventBarProps {
+interface MonthViewEventBarProps {
   event: CalendarEvent;
   colSpan: number;
   roundedLeft: boolean;
@@ -28,8 +25,6 @@ export interface MonthViewEventBarProps {
   isGhost?: boolean;
   /** Whether this is the copy following the pointer during a drag */
   isDragging?: boolean;
-  /** Whether the bar's edges are being dragged (passed to `renderEventContent`) */
-  isResizing?: boolean;
   /** ARIA for opening the event's details in a popover */
   detailsTriggerProps?: EventDetailsTriggerProps;
   onClick?: (event: CalendarEvent) => void;
@@ -38,12 +33,6 @@ export interface MonthViewEventBarProps {
     e: React.PointerEvent<HTMLElement>,
     event: CalendarEvent,
   ) => void;
-  onResizePointerDown?: (
-    e: React.PointerEvent<HTMLElement>,
-    event: CalendarEvent,
-    edge: "left" | "right",
-  ) => void;
-  className?: string;
 }
 
 const barColorStyles: Record<
@@ -102,16 +91,12 @@ export function MonthViewEventBar({
   isGhost,
   detailsTriggerProps,
   isDragging = false,
-  isResizing = false,
   onClick,
   onContextMenu,
   onDragPointerDown,
-  onResizePointerDown,
-  className,
 }: MonthViewEventBarProps) {
-  const { calendars, hourCycle, locale } = useCalendarConfig();
-  const color = resolveEventColor(event, calendars);
-  const styles = barColorStyles[color];
+  const { locale } = useCalendarConfig();
+  const styles = barColorStyles[resolveEventColor(event)];
   // `false` on the server and during hydration, so the markup matches
   const eventIsPast = useIsPast(event.end);
 
@@ -126,45 +111,9 @@ export function MonthViewEventBar({
     onContextMenu?.(e, event);
   }
 
-  const canResize = Boolean(onResizePointerDown) && event.resizable !== false;
-
-  function handleBarMouseMove(e: React.MouseEvent) {
-    if (!canResize) return;
-    const target = e.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    const offsetX = e.clientX - rect.left;
-    const width = rect.width;
-
-    if (roundedLeft && offsetX <= RESIZE_HOTZONE_PX) {
-      target.style.setProperty("--cursor", "col-resize");
-      return;
-    }
-    if (roundedRight && offsetX >= width - RESIZE_HOTZONE_PX) {
-      target.style.setProperty("--cursor", "col-resize");
-      return;
-    }
-    target.style.removeProperty("--cursor");
-  }
-
   function handlePointerDown(e: React.PointerEvent<HTMLElement>) {
     if (!isPrimaryPress(e)) return;
     e.stopPropagation();
-
-    if (onResizePointerDown && canResize) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const offsetX = e.clientX - rect.left;
-      const width = rect.width;
-
-      if (roundedLeft && offsetX <= RESIZE_HOTZONE_PX) {
-        onResizePointerDown(e, event, "left");
-        return;
-      }
-      if (roundedRight && offsetX >= width - RESIZE_HOTZONE_PX) {
-        onResizePointerDown(e, event, "right");
-        return;
-      }
-    }
-
     if (event.draggable !== false) onDragPointerDown?.(e, event);
   }
 
@@ -180,14 +129,13 @@ export function MonthViewEventBar({
       // Ghosts and the copy following the pointer are drag visuals, not events
       tabIndex={isGhost || isDragging ? -1 : 0}
       aria-hidden={isGhost || isDragging || undefined}
-      aria-label={getEventLabel(event, hourCycle, locale)}
+      aria-label={getEventLabel(event, locale)}
       aria-pressed={isSelected}
       {...(!isGhost && !isDragging && detailsTriggerProps)}
       data-event-id={isGhost || isDragging ? undefined : event.id}
       onClick={handleClick}
       onContextMenu={handleContextMenu}
       onPointerDown={handlePointerDown}
-      onMouseMove={handleBarMouseMove}
       onKeyDown={handleKeyDown}
       className={cn(
         "relative h-5 flex items-center overflow-hidden",
@@ -199,7 +147,6 @@ export function MonthViewEventBar({
         isSelected && "z-20",
         eventIsPast && !isGhost && "opacity-50",
         isGhost && "opacity-30 pointer-events-none",
-        className,
       )}
     >
       {/* Solid background layer to prevent transparency bleed-through */}
@@ -240,7 +187,6 @@ export function MonthViewEventBar({
         isSelected={isSelected}
         isPast={eventIsPast}
         isDragging={isDragging}
-        isResizing={isResizing}
         isCompact
         timeLabel=""
         className={cn(
@@ -248,20 +194,6 @@ export function MonthViewEventBar({
           roundedLeft ? "pl-1.5" : "pl-1",
           roundedRight ? "pr-1" : "pr-0",
         )}
-        fallback={
-          <span
-            className={cn(
-              "relative text-[0.6875rem] font-medium leading-tight truncate",
-              roundedLeft ? "pl-1.5" : "pl-1",
-              roundedRight ? "pr-1" : "pr-0",
-              isSelected
-                ? "text-white dark:text-white"
-                : cn(styles.text, "dark:text-white/80"),
-            )}
-          >
-            {event.title}
-          </span>
-        }
       />
     </div>
   );
