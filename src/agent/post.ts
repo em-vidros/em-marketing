@@ -419,6 +419,7 @@ export async function gravarPost(post: EtapaPost): Promise<void> {
     tipo: "foto" in a ? "foto" : "variacao",
     variante: a.variant,
     formato: formato === "stories" ? "stories" : "feed",
+    conceito: "foto" in a ? undefined : a.conceito,
   });
   const story: ImagemNova[] = storyPath ? [{ path: storyPath, tipo: "story", variante: null, formato: "stories" }] : [];
   await guardarImagens(post.postId, [...(artes ?? []).map(daArte), ...story]);

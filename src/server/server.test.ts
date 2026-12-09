@@ -226,7 +226,8 @@ describe("Biblioteca de imagens", () => {
       emOrdem([1, 2, 3], async (variant) => {
         const path = join(dir, `g${n}-v${variant}.jpg`);
         await Bun.write(path, `jpeg ${n}.${variant}`);
-        return { variant, ancora: null, path, problemas: [] };
+        const conceito = { resumo: `Conceito ${n}.${variant}`, cena: "scene", tipografia: "type", rotulos: [] };
+        return { variant, ancora: null, conceito, path, problemas: [] };
       });
     const headline = { headline: "Bisotê feito aqui.", apoio: "" };
     const antes = await geracao(1);
@@ -243,6 +244,8 @@ describe("Biblioteca de imagens", () => {
     expect(doPost).toHaveLength(6);
     expect(doPost.map((i) => i.id)).toContain(antiga!);
     expect(doPost.map((i) => i.titulo)).toEqual(Array(6).fill("Bisotê feito aqui."));
+    // O conceito da rodada anterior continua na Biblioteca, embora o post só guarde a última.
+    expect(doPost.map((i) => (i.origem === "post" ? i.conceito : null)).toSorted()).toEqual(["Conceito 1.1", "Conceito 1.2", "Conceito 1.3", "Conceito 2.1", "Conceito 2.2", "Conceito 2.3"]);
     expect((await pegarArte(banco(), aberta.id))?.pedido).toBe(`Post ${post.postId}, variação 2: ${antes[1]!.path}`);
     expect(deNovo.id).toBe(aberta.id);
   });

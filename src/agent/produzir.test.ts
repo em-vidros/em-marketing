@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { simulateReadableStream, type ModelMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { BRIEF_FALSO, openaiFalsa } from "../../test/openaiFalsa";
+import { BRIEF_FALSO, CONCEITOS_FALSOS, openaiFalsa } from "../../test/openaiFalsa";
 import { q } from "../v2/banco";
 import { executar } from ".";
 import { montarBrief } from "./brief";
@@ -70,6 +70,7 @@ describe("produzir_post", () => {
     const final = saidas.at(-1)!;
     expect(final).toMatchObject({ previa: false, saida: { fase: "pronto", formato: "ambos", legenda: { texto: expect.stringContaining("#EMVidros") } } });
     expect(final.saida.artes.map((a) => a.imagemId)).toEqual([expect.any(Number), expect.any(Number), expect.any(Number)]);
+    expect(final.saida.artes.map((a) => a.conceito)).toEqual(CONCEITOS_FALSOS.map((c) => c.resumo));
     expect(chefe.doStreamCalls).toHaveLength(2);
     expect(["brief", "headline", "legenda", "leitura", "imagem"].map((t) => [t, rede!.contar(t as never)])).toEqual([
       ["brief", 1],

@@ -46,6 +46,8 @@ export const artePublica = async (a: Arte) => ({
   variante: a.variant,
   /** A imagem que guiou a variação, para a linha de referências usadas. Ausente na foto real e nas artes antigas. */
   ancora: "foto" in a ? undefined : a.ancora,
+  /** O resumo do conceito, que a pessoa lê sob a arte. O conceito inteiro fica no post. Ausente na foto real e nas artes antigas. */
+  conceito: "foto" in a ? undefined : a.conceito?.resumo,
   url: await urlDaMidia(a.path),
   /** A chave de POST /api/imagens/:id/editar. A imagem é registrada antes de aparecer na conversa. */
   imagemId: await idDaImagem(a.path),
@@ -195,6 +197,7 @@ export async function* produzirPost(
       formato: alvo,
       headline: h.headline,
       apoio: h.apoio,
+      pedido,
       direcao: direcao ?? lido.direcao ?? undefined,
       referencias: carregadas.slice(0, 3),
       anexos,
@@ -203,7 +206,7 @@ export async function* produzirPost(
   for await (const arte of emitidas(gerar)) {
     prontas.push(arte);
     // Registrada já, para o botão de editar da prévia funcionar antes das outras duas.
-    await guardarImagens(postId, [{ path: arte.path, tipo: "variacao", variante: arte.variant, formato: alvo }]);
+    await guardarImagens(postId, [{ path: arte.path, tipo: "variacao", variante: arte.variant, formato: alvo, conceito: arte.conceito }]);
     progresso.artes = [...progresso.artes, await artePublica(arte)].sort((a, b) => a.variante - b.variante);
     yield agora("artes");
   }

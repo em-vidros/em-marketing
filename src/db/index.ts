@@ -2,6 +2,7 @@ import { statSync } from "node:fs";
 import type { UIMessage } from "ai";
 import type { BotId } from "../agent/bots";
 import { ehUrl } from "../armazem";
+import { Conceito } from "../domain/art/conceito";
 import { custoDe } from "../domain/precos";
 import { q, transacao } from "../v2/banco";
 
@@ -245,6 +246,8 @@ export async function criarTabelas(): Promise<void> {
       criada_em double precision NOT NULL     -- epoch ms
     )`;
     await q`CREATE INDEX IF NOT EXISTS imagens_geradas_criada ON imagens_geradas(criada_em)`;
+    // O conceito da variação, em JSON. A Biblioteca guarda todas as rodadas, e posts.arts só a última.
+    await q`ALTER TABLE imagens_geradas ADD COLUMN IF NOT EXISTS conceito text`;
     const { vazia } = (await primeira(q<{ vazia: boolean }>`SELECT NOT EXISTS (SELECT 1 FROM imagens_geradas) AS vazia`))!;
     if (vazia) {
       // Os posts de antes desta tabela: entra o que ainda está em posts.arts e posts.story_path.
@@ -425,13 +428,15 @@ export interface ImagemNova {
   tipo: TipoImagem;
   variante: number | null;
   formato: "feed" | "stories";
+  /** A ideia visual da variação. A story derivada e a foto real não têm. */
+  conceito?: Conceito;
 }
 
 /** Registra as imagens de um post na Biblioteca. Um caminho já registrado fica como está, com a data de quando apareceu. */
 export async function guardarImagens(postId: number, imagens: readonly ImagemNova[], agora = Date.now()): Promise<void> {
   for (const i of imagens)
-    await q`INSERT INTO imagens_geradas (post_id, path, tipo, variante, formato, criada_em)
-      VALUES (${postId}, ${i.path}, ${i.tipo}, ${i.variante}, ${i.formato}, ${agora}) ON CONFLICT (path) DO NOTHING`;
+    await q`INSERT INTO imagens_geradas (post_id, path, tipo, variante, formato, criada_em, conceito)
+      VALUES (${postId}, ${i.path}, ${i.tipo}, ${i.variante}, ${i.formato}, ${agora}, ${i.conceito ? JSON.stringify(i.conceito) : null}) ON CONFLICT (path) DO NOTHING`;
 }
 
 export const idDaImagem = async (path: string): Promise<number | null> =>
@@ -452,6 +457,8 @@ export interface ImagemGerada {
   conversaId: string | null;
   criadaEm: number;
   pasta: PastaDaImagem;
+  /** O resumo do conceito da variação, para a equipe. Null nas imagens de antes do diretor de arte, na story e na foto. */
+  conceito: string | null;
 }
 
 /** Onde a imagem fica na Biblioteca: a escolhida do post, uma opção ainda sem escolha, ou o que sobrou. */
@@ -481,6 +488,7 @@ type LinhaDaImagem = ColunasDoPost & {
   brief: string | null;
   conversa_id: string | null;
   criada_em: number;
+  conceito: string | null;
 };
 
 async function imagemDa(r: LinhaDaImagem): Promise<ImagemGerada> {
@@ -499,19 +507,20 @@ async function imagemDa(r: LinhaDaImagem): Promise<ImagemGerada> {
     conversaId: r.conversa_id,
     criadaEm: r.criada_em,
     pasta: pastaDa(r, r),
+    conceito: r.conceito ? Conceito.shape.resumo.parse(JSON.parse(r.conceito).resumo) : null,
   };
 }
 
 /** Todas as imagens geradas, da equipe inteira, as mais novas primeiro e as variações de uma geração em ordem. */
 export async function imagensGeradas(userId: string): Promise<ImagemGerada[]> {
-  const linhas = await q<LinhaDaImagem>`SELECT i.id, i.post_id, i.path, i.tipo, i.variante, i.formato, i.criada_em, p.headline, p.brief, p.arts, p.chosen, p.story_path,
+  const linhas = await q<LinhaDaImagem>`SELECT i.id, i.post_id, i.path, i.tipo, i.variante, i.formato, i.criada_em, i.conceito, p.headline, p.brief, p.arts, p.chosen, p.story_path,
       (SELECT c.id FROM conversas c WHERE c.post_id = p.id AND c.user_id = ${userId} AND c.apagada_em IS NULL ORDER BY c.updated_at DESC LIMIT 1) AS conversa_id
     FROM imagens_geradas i JOIN posts p ON p.id = i.post_id ORDER BY i.criada_em DESC, i.id`;
   return emOrdem(linhas, imagemDa);
 }
 
 export async function imagemGerada(id: number): Promise<ImagemGerada | null> {
-  const linha = await primeira(q<LinhaDaImagem>`SELECT i.id, i.post_id, i.path, i.tipo, i.variante, i.formato, i.criada_em, p.headline, p.brief, p.arts, p.chosen, p.story_path, NULL AS conversa_id
+  const linha = await primeira(q<LinhaDaImagem>`SELECT i.id, i.post_id, i.path, i.tipo, i.variante, i.formato, i.criada_em, i.conceito, p.headline, p.brief, p.arts, p.chosen, p.story_path, NULL AS conversa_id
     FROM imagens_geradas i JOIN posts p ON p.id = i.post_id WHERE i.id = ${id}`);
   return linha && imagemDa(linha);
 }

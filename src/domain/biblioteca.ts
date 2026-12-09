@@ -20,6 +20,8 @@ export type ImagemDaBiblioteca =
       conversaId: string | null;
       criadaEm: string;
       pasta: PastaDaImagem;
+      /** O resumo do conceito da variação. Null nas imagens de antes do diretor de arte, na story e na foto. */
+      conceito: string | null;
     }
   | { origem: "estudio"; id: string; url: string; formato: Formato; titulo: string; criadaEm: string };
 
@@ -38,6 +40,7 @@ export async function imagensDaBiblioteca(banco: Banco, userId: string): Promise
       conversaId: i.conversaId,
       criadaEm: new Date(i.criadaEm).toISOString(),
       pasta: i.pasta,
+      conceito: i.conceito,
     }),
   );
   const doEstudio = (await artesDoEstudio(banco)).map((a): ImagemDaBiblioteca => {
