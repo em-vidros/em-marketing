@@ -126,7 +126,7 @@ function papeisDasImagens(ancora: Ancora | undefined, anexos: number): string {
   const extras =
     anexos === 0
       ? ""
-      : `\n${intervalo(primeiraExtra, primeiraExtra + anexos - 1)}: sent by the client in the chat. Use them for what they show (a subject or a detail), never as a reason to drop the visual language.`;
+      : `\n${intervalo(primeiraExtra, primeiraExtra + anexos - 1)}: sent by the client in the chat. Use each one for what it shows (a subject or a detail), never as a reason to drop the visual language.`;
   if (!ancora) return `${VISUAL_DA_CASA}${extras}`;
 
   const nota = ancora.origem === "biblioteca" ? ` The EM Vidros team's note on it: ${ancora.leitura}` : " The client attached it to this request to show the look they want.";

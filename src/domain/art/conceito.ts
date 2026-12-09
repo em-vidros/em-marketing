@@ -192,5 +192,5 @@ Mantenha a metáfora, o elemento principal e os rótulos. ${mudancas} No resumo,
 }
 
 function imagensDasAncoras(ancoras: readonly ReferenciaParaGerar[]) {
-  return ancoras.map((a) => ({ type: "input_image" as const, detail: "low" as const, image_url: `data:image/jpeg;base64,${Buffer.from(a.imagem).toString("base64")}` }));
+  return ancoras.map((a) => ({ type: "input_image" as const, detail: "high" as const, image_url: `data:image/jpeg;base64,${Buffer.from(a.imagem).toString("base64")}` }));
 }
