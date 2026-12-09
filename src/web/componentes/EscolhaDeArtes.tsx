@@ -3,19 +3,28 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 import { REGRA_DO_TEXTO } from "../../domain/art/conferencia";
 import { useApi } from "../api";
+import { Button } from "../shadcn/ui/button";
 import { navegar } from "../rota";
 import type { Parte } from "../tipos";
 import type { Ancora } from "../../domain/art/pipeline";
 import { ReferenciasUsadas } from "./referencias/Usadas";
 
-/** As partes que desenham as 3 variações: mostrar_artes e produzir_post, que chega arte por arte. */
-export type ParteComArtes = Extract<Parte, { type: "tool-mostrar_artes" | "tool-produzir_post" }>;
+/** As partes que desenham as 3 variações: mostrar_artes, mais_como_esta e produzir_post, que chega arte por arte. */
+export type ParteComArtes = Extract<Parte, { type: "tool-mostrar_artes" | "tool-mais_como_esta" | "tool-produzir_post" }>;
 
 /** produzir_post vira cartão quando já tem a headline; antes disso, e se falhar, é uma linha de passo como as outras tools. */
 export const ehParteComArtes = (p: Parte): p is ParteComArtes =>
-  p.type === "tool-mostrar_artes" || (p.type === "tool-produzir_post" && p.state === "output-available" && p.output.fase !== "brief" && p.output.fase !== "foto");
+  p.type === "tool-mostrar_artes" || p.type === "tool-mais_como_esta" || (p.type === "tool-produzir_post" && p.state === "output-available" && p.output.fase !== "brief" && p.output.fase !== "foto");
 
-type Variacao = { variante: number; url: string; imagemId?: number | null; ancora?: Ancora | null; problemas: { regra: string; detalhe: string }[] };
+type Variacao = {
+  variante: number;
+  url: string;
+  imagemId?: number | null;
+  ancora?: Ancora | null;
+  /** O resumo do conceito. Ausente nas artes de antes do diretor de arte. */
+  conceito?: string;
+  problemas: { regra: string; detalhe: string }[];
+};
 
 interface Artes {
   postId: number | undefined;
@@ -30,7 +39,7 @@ interface Artes {
 
 function artesDa(parte: ParteComArtes): Artes | null {
   if (parte.state !== "output-available") return null;
-  if (parte.type === "tool-mostrar_artes") {
+  if (parte.type === "tool-mostrar_artes" || parte.type === "tool-mais_como_esta") {
     const o = parte.output;
     if (!o.ok) return null;
     return { postId: o.postId, formato: o.formato, escolhida: o.escolhida, artes: o.artes, faltam: [], legenda: null };
@@ -79,11 +88,11 @@ function useEscolhida(postId: number | undefined) {
 }
 
 /**
- * As variações do post lado a lado, cada uma com o botão que manda a escolha para o bot.
- * `escolher` é null quando a conversa já passou deste ponto ou o bot ainda está respondendo.
+ * As variações do post lado a lado, cada uma com o conceito em uma frase, o botão que manda a escolha para o bot e o que
+ * pede mais como ela. `pedir` é null quando a conversa já passou deste ponto ou o bot ainda está respondendo.
  * Toda variação tem o atalho para o editor de camadas.
  */
-export function EscolhaDeArtes({ parte, escolher }: { parte: ParteComArtes; escolher: ((variante: number) => void) | null }) {
+export function EscolhaDeArtes({ parte, pedir }: { parte: ParteComArtes; pedir: ((texto: string) => void) | null }) {
   const saida = artesDa(parte);
   const postId = saida?.postId;
   const [abrindo, abrirNoEditor] = useAbrirNoEditor();
@@ -132,19 +141,31 @@ export function EscolhaDeArtes({ parte, escolher }: { parte: ParteComArtes; esco
             {p.detalhe}
           </p>
         ))}
-      {ehEscolhida(a) ? (
-        <span className="mt-auto grid h-9 place-items-center rounded-full bg-ativo text-[13px] font-medium">Escolhida</span>
-      ) : escolher ? (
-        <button
-          type="button"
-          onClick={() => (marcar(a.variante), escolher(a.variante))}
-          className="pressiona mt-auto h-9 cursor-pointer rounded-full border border-linha-forte text-[13px] font-medium hover:bg-hover"
-        >
-          {algumaEscolhida ? `Trocar pela ${a.variante}` : `Usar a ${a.variante}`}
-        </button>
-      ) : (
-        <span className="mt-auto text-center text-xs text-tinta-3">Variação {a.variante}</span>
+      {a.conceito && (
+        <p title={a.conceito} className="line-clamp-3 text-xs/snug text-pretty text-tinta-2 [overflow-wrap:anywhere]">
+          {a.conceito}
+        </p>
       )}
+      <div className="mt-auto flex flex-col gap-1">
+        {ehEscolhida(a) ? (
+          <span className="grid h-9 place-items-center rounded-full bg-ativo text-[13px] font-medium">Escolhida</span>
+        ) : pedir ? (
+          <button
+            type="button"
+            onClick={() => (marcar(a.variante), pedir(`Quero a variação ${a.variante}.`))}
+            className="pressiona h-9 cursor-pointer rounded-full border border-linha-forte text-[13px] font-medium hover:bg-hover"
+          >
+            {algumaEscolhida ? `Trocar pela ${a.variante}` : `Usar a ${a.variante}`}
+          </button>
+        ) : (
+          <span className="text-center text-xs text-tinta-3">Variação {a.variante}</span>
+        )}
+        {pedir && a.conceito && (
+          <Button variant="ghost" size="sm" onClick={() => pedir(`Quero mais como a variação ${a.variante}.`)} aria-label={`Mais como a variação ${a.variante}`}>
+            Mais como esta
+          </Button>
+        )}
+      </div>
     </li>
   );
   return (

@@ -134,6 +134,11 @@ export function ImagensGeradas({ busca }: { busca: string }) {
                     <span className="truncate">{detalheDa(i)}</span>
                     <span className="flex-none tabular">{dia.format(new Date(i.criadaEm))}</span>
                   </span>
+                  {i.origem === "post" && i.conceito && (
+                    <span title={i.conceito} className="line-clamp-2 text-xs/snug text-pretty text-tinta-2 [overflow-wrap:anywhere]">
+                      {i.conceito}
+                    </span>
+                  )}
                 </li>
               );
             })}

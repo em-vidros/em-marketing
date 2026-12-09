@@ -565,7 +565,7 @@ function Chat({
                           key={t.chave}
                           parte={t.parte}
                           noAr={respondendo && m === ultima}
-                          escolher={!respondendo && m === ultima ? (n) => enviar(`Quero a variação ${n}.`, { comEscolha: false }) : null}
+                          pedir={!respondendo && m === ultima ? (texto) => enviar(texto, { comEscolha: false }) : null}
                           versao={`${chat.messages.length}-${respondendo}`}
                           painel={painel}
                           abrir={abrir}
@@ -635,14 +635,14 @@ function ParteDoChefe({
   abrir,
   responder,
   respondidas,
-  escolher,
+  pedir,
   versao,
 }: {
   parte: Parte;
   /** Muda a cada mensagem e a cada fim de resposta: o cartão do ajuste relê o estado do post nessa hora. */
   versao: string;
-  /** Manda a variação escolhida; null quando a conversa já passou das artes desta parte. */
-  escolher: ((variante: number) => void) | null;
+  /** Manda o pedido de um botão do cartão de artes, como a escolha; null quando a conversa já passou das artes desta parte. */
+  pedir: ((texto: string) => void) | null;
   /** A mensagem desta parte ainda está chegando. */
   noAr: boolean;
   painel: string | null;
@@ -655,7 +655,7 @@ function ParteDoChefe({
     const digitando = noAr && parte.state === "streaming";
     return parte.text.trim() || digitando ? <Markdown texto={parte.text} digitando={digitando} className="max-w-[68ch] text-corpo" /> : null;
   }
-  if (ehParteComArtes(parte)) return <EscolhaDeArtes parte={parte} escolher={escolher} />;
+  if (ehParteComArtes(parte)) return <EscolhaDeArtes parte={parte} pedir={pedir} />;
   if (ehArteDaConversa(parte)) return <ArteDaConversa parte={parte} versao={versao} />;
   if (ehArteCriada(parte)) return <ArteCriada parte={parte} />;
   if (ehDelegacao(parte)) {
