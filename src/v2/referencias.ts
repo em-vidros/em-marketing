@@ -124,15 +124,22 @@ export async function referenciasParaGerar(
   const carregadas: ReferenciaParaGerar[] = [];
   for (const ancora of candidatas) {
     if (carregadas.length === n) break;
-    try {
-      const bytes = await arquivos.ler(ancora.arquivo);
-      if (!bytes) throw new Error(`arquivo ${ancora.arquivo} não existe`);
-      carregadas.push({ ...ancora, imagem: await comoJpeg(bytes) });
-    } catch (erro) {
-      console.error(`referenciasParaGerar: ${ancora.origem === "biblioteca" ? `a referência ${ancora.id}` : `a imagem ${ancora.arquivo}`} ficou de fora`, erro);
-    }
+    const carregada = await ancoraParaGerar(arquivos, ancora);
+    if (carregada) carregadas.push(carregada);
   }
   return carregadas;
+}
+
+/** A âncora com a imagem em JPEG de até 1024 px, ou null quando o arquivo sumiu ou não abre. */
+export async function ancoraParaGerar(arquivos: Arquivos, ancora: Ancora): Promise<ReferenciaParaGerar | null> {
+  try {
+    const bytes = await arquivos.ler(ancora.arquivo);
+    if (!bytes) throw new Error(`arquivo ${ancora.arquivo} não existe`);
+    return { ...ancora, imagem: await comoJpeg(bytes) };
+  } catch (erro) {
+    console.error(`ancoraParaGerar: ${ancora.origem === "biblioteca" ? `a referência ${ancora.id}` : `a imagem ${ancora.arquivo}`} ficou de fora`, erro);
+    return null;
+  }
 }
 
 async function referenciasDasUltimasGeracoes(): Promise<string[][]> {

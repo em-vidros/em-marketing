@@ -2,11 +2,12 @@ import OpenAI, { toFile } from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import sharp from "sharp";
 import { z } from "zod";
+import { dirigirArte, type CenaDirigida, type DirecaoDaCena } from "../domain/art/conceito";
 import { PILARES } from "../domain/art/pipeline";
 import { GERACAO, emJpeg, estenderAteAGeracao, recortarDaGeracao } from "../domain/art/arquivo";
 import { MODELO_DE_IMAGEM, MODELO_DE_TEXTO } from "../openai";
 import { fetchQueConta } from "../domain/uso";
-import { FORMATOS, Plano, type Formato } from "./camadas";
+import { FORMATOS, type Formato } from "./camadas";
 import { Elementos, type Area } from "./separar";
 
 /** Tudo o que o backend novo pede a um modelo. Os testes trocam por uma versão falsa. */
@@ -14,8 +15,9 @@ export interface Ia {
   lerReferencia(imagem: Uint8Array, tipo: string): Promise<LeituraDaReferencia>;
   /** Cataloga uma peça pronta: o texto pintado nela, o tema e o pilar. */
   lerPecaPronta(imagem: Uint8Array, tipo: string): Promise<LeituraDaPeca>;
-  planejarArte(pedido: string, formato: Formato, leituras: string[]): Promise<Plano>;
-  /** Devolve a cena já no tamanho final do formato, em JPEG. */
+  /** O diretor de arte da cena: o conceito e o texto de partida das camadas. */
+  dirigirCena(direcao: DirecaoDaCena): Promise<CenaDirigida>;
+  /** Gera o prompt como veio, já montado por promptDaCenaDoEstudio. Devolve a cena no tamanho final do formato, em JPEG. */
   gerarCena(prompt: string, formato: Formato): Promise<Uint8Array>;
   /** Acha os textos e o logo de uma imagem pronta, já no tamanho final do formato. */
   lerElementos(imagem: Uint8Array, formato: Formato): Promise<Elementos>;
@@ -28,12 +30,6 @@ export type LeituraDaReferencia = z.infer<typeof LeituraDaReferencia>;
 
 export const LeituraDaPeca = z.object({ texto: z.string(), tema: z.string(), pilar: z.enum(PILARES) });
 export type LeituraDaPeca = z.infer<typeof LeituraDaPeca>;
-
-/** Fração de cima da cena que fica vazia para o título e o apoio. A story tem 250 px de zona segura antes do texto. */
-const TOPO_LIVRE: Record<Formato, number> = { feed: 35, story: 42 };
-
-const comComposicao = (prompt: string, formato: Formato) =>
-  `${prompt}\n\nHard composition rule: the top ${TOPO_LIVRE[formato]}% of the canvas is plain flat #F0EFEA background with nothing drawn on it. Every shape and object stays below that line. Keep the bottom-right corner empty.`;
 
 const INSTRUCOES_DA_LEITURA = `
 Você analisa artes de Instagram que a equipe da EM Vidros, uma vidraçaria, guardou como referência. O modelo de imagem recebe a própria arte junto da sua leitura e segue o visual dela.
@@ -56,23 +52,6 @@ Você cataloga uma arte de Instagram que a equipe da EM Vidros, uma vidraçaria,
   - AUTORIDADE: tipos de vidro, espessura, norma, erro comum de especificação, manutenção, aplicação por ambiente.
   - GENTE: bastidor, rota de entrega, equipe, vaga, aniversário de colaborador, treinamento, evento com clientes.
   - MARCA: aniversário da empresa, data do setor, data cívica ou religiosa da região, campanha institucional, comunicado.
-`.trim();
-
-const INSTRUCOES_DO_PLANO = `
-Você planeja uma arte de Instagram para a EM Vidros, uma vidraçaria. A arte é uma cena gerada por IA com camadas de texto e o logo por cima.
-Você devolve o prompt da cena e os textos. A cena vai sozinha para o modelo de imagem, sem esta conversa, então escreva o prompt completo.
-
-Regras da cena:
-- Nunca texto, letras, números ou logo dentro da cena.
-- Deixe o terço de cima calmo e limpo, porque o título entra ali, e o canto inferior direito livre para o logo.
-- Nunca uma foto que pareça registro real de obra, produto da EM Vidros, fábrica, máquina ou pessoa da empresa. Fundo abstrato, textura, cena conceitual e ilustração são permitidos.
-- Visual chapado e fosco. Sem render 3D brilhante, sem reflexo especular, sem sombra projetada, sem gradiente de fundo.
-- Só estas cores: #2F646A, #63B5AF, #414141, #FFFFFF, #F0EFEA, #E4E1D8, #D8D5CE, #8A8A8A.
-
-Regras do texto:
-- Título com até 8 palavras, apoio com até 16 palavras ou null. Português do Brasil, sem ponto de exclamação, sem emoji.
-
-As leituras abaixo descrevem artes que a equipe considera bem pensadas. Siga os princípios delas, nunca copie o visual nem o assunto.
 `.trim();
 
 const INSTRUCOES_DOS_ELEMENTOS = (largura: number, altura: number) => `
@@ -129,22 +108,12 @@ export function iaDaOpenAI(chave: () => Promise<string | undefined>): Ia {
       return { texto: texto.trim(), tema: tema.trim(), pilar };
     },
 
-    async planejarArte(pedido, formato, leituras) {
-      const resposta = await (await cliente()).responses.parse({
-        model: MODELO_DE_TEXTO,
-        reasoning: { effort: "medium" },
-        instructions: `${INSTRUCOES_DO_PLANO}\n\n${leituras.map((l, i) => `Leitura ${i + 1}: ${l}`).join("\n\n") || "Nenhuma leitura ainda."}`,
-        input: `Formato: ${formato}. Pedido: ${pedido}`,
-        text: { format: zodTextFormat(Plano, "plano") },
-      });
-      if (!resposta.output_parsed) throw new Error("O modelo não devolveu o plano da arte.");
-      return resposta.output_parsed;
-    },
+    dirigirCena: async (direcao) => dirigirArte(direcao, await cliente()),
 
     async gerarCena(prompt, formato) {
       const resposta = await (await cliente()).images.generate({
         model: MODELO_DE_IMAGEM,
-        prompt: comComposicao(prompt, formato),
+        prompt,
         size: GERACAO[formato].tamanho,
         quality: "high",
         complexity: "high",

@@ -18,7 +18,7 @@ const INICIO = Date.UTC(2031, 0, 1);
 afterEach(() => setSystemTime());
 
 async function arteNova(): Promise<{ id: string; versao: Date }> {
-  const plano = { cena: "", titulo: "Título", apoio: null, display: false, fundoEscuro: false };
+  const plano = { titulo: "Título", apoio: null, display: false, fundoEscuro: false };
   const em = new Date(INICIO);
   const [arte] = await banco
     .insert(artes)
@@ -27,7 +27,7 @@ async function arteNova(): Promise<{ id: string; versao: Date }> {
   return { id: arte!.id, versao: arte!.atualizadaEm };
 }
 
-const comTitulo = (texto: string) => ({ camadas: camadasIniciais("feed", { cena: "", titulo: texto, apoio: null, display: false, fundoEscuro: false }), ajustes: AJUSTES_NEUTROS });
+const comTitulo = (texto: string) => ({ camadas: camadasIniciais("feed", { titulo: texto, apoio: null, display: false, fundoEscuro: false }), ajustes: AJUSTES_NEUTROS });
 
 describe("versão da arte", () => {
   test("duas gravações no mesmo milissegundo: a segunda, sobre a versão de antes da primeira, é recusada", async () => {

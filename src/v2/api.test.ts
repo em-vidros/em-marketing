@@ -17,15 +17,19 @@ const ana = { id: "u-ana", email: "ana@emvidros.com.br", nome: "Ana", admin: fal
 const cenaFalsa = (formato: Formato) =>
   sharp({ create: { width: FORMATOS[formato].largura, height: FORMATOS[formato].altura, channels: 3, background: "#E4E1D8" } }).jpeg().toBuffer();
 
-let leiturasRecebidas: string[][] = [];
+/** As âncoras que o diretor de arte recebeu em cada arte: a leitura e se a imagem veio junto. */
+let ancorasRecebidas: { leitura: string | null; comImagem: boolean }[][] = [];
 let imagensLidas = 0;
 let pecasLidas = 0;
 const iaFalsa: Ia = {
   lerReferencia: async () => (imagensLidas++, { leitura: "Par de fontes bold e fina, ilustração chapada, foco no canto esquerdo.", pilares: ["AUTORIDADE", "MARCA"] }),
   lerPecaPronta: async () => (pecasLidas++, { texto: "Café da manhã\ncom vidraceiros\n28 de novembro, 7h", tema: "convite para o café da manhã com vidraceiros", pilar: "GENTE" }),
-  planejarArte: async (_pedido, _formato, leituras) => {
-    leiturasRecebidas.push(leituras);
-    return { cena: "flat matte glass texture", titulo: "Vidro temperado aguenta o dia a dia", apoio: "Box sob medida em 7 dias", display: false, fundoEscuro: false };
+  dirigirCena: async ({ ancoras }) => {
+    ancorasRecebidas.push(ancoras.map((a) => ({ leitura: a.origem === "biblioteca" ? a.leitura : null, comImagem: a.imagem.byteLength > 0 })));
+    return {
+      conceito: { resumo: "Textura de vidro sobre fundo claro.", cena: "glass texture on a light ground" },
+      plano: { titulo: "Vidro temperado aguenta o dia a dia", apoio: "Box sob medida em 7 dias", display: false, fundoEscuro: false },
+    };
   },
   gerarCena: async (_prompt, formato) => cenaFalsa(formato),
   lerElementos: async () => {
@@ -49,7 +53,7 @@ let arquivos: ReturnType<typeof arquivosNoDisco>;
 let api: ReturnType<typeof criarApi>;
 
 beforeEach(async () => {
-  leiturasRecebidas = [];
+  ancorasRecebidas = [];
   imagensLidas = 0;
   separacoes = { leituras: 0, areas: [] };
   // O banco é o do preload, de todos os arquivos de teste; cada caso começa sem referências nem artes.
@@ -188,12 +192,12 @@ describe("artes", () => {
     expect((await gravar("Da Ana de novo", (await daAna.json()).atualizadaEm)).status).toBe(200);
   });
 
-  test("cria com as leituras da biblioteca, edita as camadas e renderiza o PNG no tamanho do formato", async () => {
+  test("cria com as referências da biblioteca, imagem e leitura, edita as camadas e renderiza o PNG no tamanho do formato", async () => {
     await enviarReferencia();
     const criada = await pedir("/api/artes", { method: "POST", ...json({ pedido: "Post sobre box de banheiro", formato: "story" }) });
     expect(criada.status).toBe(201);
     const arte = await criada.json();
-    expect(leiturasRecebidas).toEqual([["Par de fontes bold e fina, ilustração chapada, foco no canto esquerdo."]]);
+    expect(ancorasRecebidas).toEqual([[{ leitura: "Par de fontes bold e fina, ilustração chapada, foco no canto esquerdo.", comImagem: true }]]);
     expect(arte.camadas.map((c: { id: string }) => c.id)).toEqual(["titulo", "apoio", "logo"]);
 
     const camadas = arte.camadas.map((c: { id: string }) => (c.id === "titulo" ? { ...c, texto: "Box que dura", cor: "#63B5AF" } : c));

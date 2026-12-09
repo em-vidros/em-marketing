@@ -121,9 +121,8 @@ export function recorteDaCena({ zoom, focoX, focoY }: Ajustes, largura: number, 
   return { left: centro(focoX, largura, janela.largura), top: centro(focoY, altura, janela.altura), width: janela.largura, height: janela.altura };
 }
 
-/** O que o modelo de texto devolve para montar uma arte nova. A cena vai sozinha para o modelo de imagem. */
+/** O texto de partida das camadas de uma arte nova, que o diretor de arte decide junto do conceito da cena. */
 export const Plano = z.object({
-  cena: z.string().describe("Prompt em inglês para o modelo de imagem. Só a cena, sem texto e sem logo."),
   titulo: z.string().describe("Título da arte em PT-BR, até 8 palavras."),
   apoio: z.string().nullable().describe("Uma frase de apoio em PT-BR, ou null."),
   display: z.boolean().describe("true só para pilar MARCA ou GENTE, quando o título pede Playfair Display."),

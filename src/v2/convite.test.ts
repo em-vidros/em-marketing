@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import sharp from "sharp";
 import { iaDeTeste, estudioDeTeste } from "../../test/estudio";
+import { POLITICA_DA_MARCA } from "../domain/art/prompt";
 import { criarApi } from "./api";
 import { apagarArte, criarArteComCampos, pegarArte, PedidoInvalido, restaurarArte } from "./artes";
 import { camadaDoLogo, FORMATOS, MARGEM, type Camada } from "./camadas";
@@ -142,6 +143,8 @@ describe("criarArteComCampos", () => {
     const lido = [...ia.planos, ...ia.cenas].join("\n");
     for (const segredo of ["28 de novembro", "Imperatriz", "8h", "convidado especial"]) expect(lido).not.toContain(segredo);
     expect(ia.planos[0]).toContain("Café da manhã especial");
+    // A cena do estúdio leva a mesma política de marca dos posts, a faixa de cima vazia e a proibição de texto.
+    for (const regra of [POLITICA_DA_MARCA, "top 35% of the canvas is plain flat #F0EFEA", "No text, letters, numbers or logo"]) expect(ia.cenas[0]).toContain(regra);
     expect(await pegarArte(base.banco, arte.id)).toMatchObject({ id: arte.id });
   });
 

@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { promptDaCenaDoEstudio } from "../domain/art/prompt";
 import { naTravaDaFila } from "../domain/scheduler";
 import type { Arquivos } from "./arquivos";
 import { q, type Banco } from "./banco";
@@ -6,7 +7,7 @@ import { camadasIniciais, type Ajustes, type Camada, type Formato, type Plano } 
 import { camadasDaArte, pedidoEmTexto, temaDaCena, type PedidoDeArte } from "./campos";
 import { fotoEmCirculo } from "./foto";
 import type { Ia } from "./ia";
-import { escolherReferencias, listarReferencias } from "./referencias";
+import { ancoraParaGerar, escolherReferencias, listarReferencias } from "./referencias";
 import { areasDosElementos, camadasDosElementos, remendar } from "./separar";
 import { artes, type Arte } from "./schema";
 
@@ -78,29 +79,31 @@ export class PedidoInvalido extends Error {}
 interface NovaArte {
   /** O texto que fica em `artes.pedido`. */
   pedido: string;
-  /** O que o planejador lê para escrever o prompt da cena. */
-  paraOPlano: string;
+  /** O que o diretor de arte lê para decidir o conceito da cena. */
+  paraODiretor: string;
   formato: Formato;
   criadaPor: string;
   /** As camadas de partida, depois que a cena existe. */
   camadas: (plano: Plano) => Camada[] | Promise<Camada[]>;
 }
 
-/** Escolhe as referências, pede o plano, gera a cena e grava a arte com as camadas de partida. */
+/** Escolhe as referências, pede o conceito ao diretor de arte, gera a cena e grava a arte com as camadas de partida. */
 async function gerarArte({ banco, ia, arquivos }: Estudio, nova: NovaArte): Promise<Arte> {
   const ativas = await listarReferencias(banco);
   const recentes = await banco.select({ referencias: artes.referencias }).from(artes).orderBy(desc(artes.criadaEm)).limit(ARTES_QUE_A_ROTACAO_OLHA);
   const escolhidas = escolherReferencias({ ativas, recentes: recentes.map((a) => a.referencias) }).slice(0, REFERENCIAS_POR_ARTE);
-  const leituras = escolhidas.map((r) => r.leitura);
-  const plano = await ia.planejarArte(nova.paraOPlano, nova.formato, leituras);
-  const cena = await arquivos.salvar(await ia.gerarCena(plano.cena, nova.formato), "jpg");
+
+  const ancoras = await Promise.all(escolhidas.map((r) => ancoraParaGerar(arquivos, { origem: "biblioteca", id: r.id, arquivo: r.arquivo, leitura: r.leitura })));
+  const { conceito, plano } = await ia.dirigirCena({ alvo: "cena", pedido: nova.paraODiretor, formato: nova.formato, ancoras: ancoras.filter((a) => a !== null) });
+  const cena = await arquivos.salvar(await ia.gerarCena(promptDaCenaDoEstudio(conceito.cena, nova.formato), nova.formato), "jpg");
+
   const [arte] = await banco
     .insert(artes)
     .values({
       pedido: nova.pedido,
       formato: nova.formato,
       cena,
-      promptDaCena: plano.cena,
+      promptDaCena: conceito.cena,
       referencias: escolhidas.map((r) => r.id),
       camadas: await nova.camadas(plano),
       criadaPor: nova.criadaPor,
@@ -109,11 +112,11 @@ async function gerarArte({ banco, ia, arquivos }: Estudio, nova: NovaArte): Prom
   return arte!;
 }
 
-/** Escolhe as referências, pede o plano, gera a cena e grava a arte com as camadas de partida. */
+/** Uma arte do estúdio a partir do pedido em texto: o diretor de arte decide a cena, o título e o apoio. */
 export const criarArte = (estudio: Estudio, pedido: { texto: string; formato: Formato; criadaPor: string }): Promise<Arte> =>
   gerarArte(estudio, {
     pedido: pedido.texto,
-    paraOPlano: pedido.texto,
+    paraODiretor: pedido.texto,
     formato: pedido.formato,
     criadaPor: pedido.criadaPor,
     camadas: (plano) => camadasIniciais(pedido.formato, plano),
@@ -129,7 +132,7 @@ export async function criarArteComCampos(estudio: Estudio, { formato, criadaPor,
   const foto = origem ? await circuloDaFoto(estudio.arquivos, origem) : undefined;
   return gerarArte(estudio, {
     pedido: pedidoEmTexto(pedido),
-    paraOPlano: temaDaCena(pedido),
+    paraODiretor: temaDaCena(pedido),
     formato,
     criadaPor,
     camadas: async (plano) => camadasDaArte(pedido, formato, { fundoEscuro: plano.fundoEscuro, foto: foto && (await estudio.arquivos.salvar(foto, "png")) }),
@@ -212,7 +215,7 @@ export async function separarElementos({ banco, ia, arquivos }: Estudio, id: str
 export async function novaCena({ banco, ia, arquivos }: Estudio, id: string): Promise<Arte | null> {
   const atual = await pegarArte(banco, id);
   if (!atual) return null;
-  const cena = await arquivos.salvar(await ia.gerarCena(atual.promptDaCena, atual.formato), "jpg");
+  const cena = await arquivos.salvar(await ia.gerarCena(promptDaCenaDoEstudio(atual.promptDaCena, atual.formato), atual.formato), "jpg");
   const [arte] = await banco.update(artes).set({ cena, atualizadaEm: proximaVersao }).where(eq(artes.id, id)).returning();
   return arte!;
 }

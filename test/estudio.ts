@@ -16,8 +16,9 @@ export function estudioDeTeste(): EstudioDaFila {
 }
 
 /**
- * A IA do estúdio sem rede: o plano e a cena saem fixos, e as chamadas ficam anotadas para o teste conferir.
- * Nunca chama a OpenAI. As leituras de imagem falham, para um teste não depender delas sem querer.
+ * A IA do estúdio sem rede: o conceito, o plano e a cena saem fixos, e as chamadas ficam anotadas para o teste conferir.
+ * `planos` guarda o pedido que o diretor de arte recebeu. Nunca chama a OpenAI. As leituras de imagem falham, para um
+ * teste não depender delas sem querer.
  */
 export function iaDeTeste(plano: Partial<Plano> = {}): Ia & { planos: string[]; cenas: string[] } {
   const planos: string[] = [];
@@ -30,9 +31,12 @@ export function iaDeTeste(plano: Partial<Plano> = {}): Ia & { planos: string[]; 
     lerElementos: nao,
     lerPecaPronta: nao,
     apagarAreas: nao,
-    planejarArte: async (pedido) => {
+    dirigirCena: async ({ pedido }) => {
       planos.push(pedido);
-      return { cena: "flat matte pastel glass shapes", titulo: "Título do modelo", apoio: "Apoio do modelo", display: false, fundoEscuro: false, ...plano };
+      return {
+        conceito: { resumo: "Vidros em camadas sobre fundo claro.", cena: "layered glass panes on a light ground" },
+        plano: { titulo: "Título do modelo", apoio: "Apoio do modelo", display: false, fundoEscuro: false, ...plano },
+      };
     },
     gerarCena: async (prompt, formato) => {
       cenas.push(prompt);
