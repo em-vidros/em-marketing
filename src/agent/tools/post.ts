@@ -23,6 +23,8 @@ import {
   type FotoReal,
 } from "../post";
 import { ajustarArteDoPost, voltarArteDoPost } from "../ajuste";
+import { gerarParecidas } from "../parecidas";
+import type { Arquivos } from "../../v2/arquivos";
 import { agendarPecaPronta, agendarPost, pecaProntaParaPublicar } from "../fila";
 import { banco, q } from "../../v2/banco";
 import { fotoPublica } from "./fotos";
@@ -46,7 +48,8 @@ async function aplicar(conversaId: string, evento: Evento) {
   return { ok: true as const, etapa: r.post.etapa, proximoPasso: proximoPasso(r.post) };
 }
 
-export function toolsDePost(conversaId: string, referencias?: ReferenciasDoTurno) {
+/** `arquivos` é o armazenamento do estúdio, de onde mais_como_esta lê a referência da variação. Sem ele, ela recusa. */
+export function toolsDePost(conversaId: string, referencias?: ReferenciasDoTurno, arquivos?: Arquivos) {
   const atual = (): Promise<EtapaPost | null> => postDaConversa(conversaId);
 
   return {
@@ -121,7 +124,7 @@ export function toolsDePost(conversaId: string, referencias?: ReferenciasDoTurno
 
     gerar_3_artes: tool({
       description:
-        "Gera as 3 variações de arte no formato escolhido. Cada variação parte de uma imagem diferente, que vai ao modelo: primeiro as referências que a pessoa marcou e as imagens que ela colou no pedido, sozinhas, sem você repassar; sem escolha dela, a referência subida mais recente e uma rotação da Biblioteca que prefere o pilar do post. Refazer as artes é chamar de novo. Quando o usuário pedir outro estilo, passe direcao com o que ele pediu, detalhado com o que você achou em pesquisar_referencias.",
+        "Gera as 3 variações de arte no formato escolhido. O diretor de arte escreve um conceito diferente para cada variação, e cada uma parte de uma imagem diferente, que vai ao modelo: primeiro as referências que a pessoa marcou e as imagens que ela colou no pedido, sozinhas, sem você repassar; sem escolha dela, a referência subida mais recente e uma rotação da Biblioteca que prefere o pilar do post. Refazer as artes é chamar de novo. Quando o usuário pedir outro estilo, passe direcao com o que ele pediu, detalhado com o que você achou em pesquisar_referencias.",
       inputSchema: z.object({
         direcao: z
           .string()
@@ -174,6 +177,16 @@ export function toolsDePost(conversaId: string, referencias?: ReferenciasDoTurno
         const formato = p.formato === "stories" ? "stories" : "feed";
         const escolhida = p.etapa === "artes" ? null : p.peca.arte.variant;
         return { ok: true as const, postId: p.postId, formato, escolhida, artes: await emOrdem(artes, artePublica) };
+      },
+    }),
+
+    mais_como_esta: tool({
+      description:
+        "Gera 3 variações novas parecidas com uma variação do post: mantêm a ideia dela (metáfora, elemento principal e rótulos) e a mesma referência, e cada uma muda uma coisa só, a composição, a luz ou a tipografia. Chame quando a pessoa pedir mais como uma variação, como \"Quero mais como a variação 2.\" ou \"mais como a segunda\". Vale antes e depois da escolha. As 3 aparecem na conversa com o botão de escolha; não chame mostrar_artes.",
+      inputSchema: z.object({ variante: z.number().int().min(1).max(3).describe("O número da variação que a pessoa quer como base.") }),
+      execute: async ({ variante }) => {
+        if (!arquivos) return { ok: false as const, motivo: "O armazenamento das referências não está disponível nesta conversa." };
+        return gerarParecidas(await atual(), variante, arquivos);
       },
     }),
 

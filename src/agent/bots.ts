@@ -68,6 +68,7 @@ export const FERRAMENTAS = {
   pesquisar_web: "Pesquisa na web: leis, normas, preços, notícias, referências.",
   ler_pagina: "Lê o texto de uma página pública da internet.",
   mostrar_artes: "Mostra as artes geradas na conversa.",
+  mais_como_esta: "Gera 3 artes parecidas com uma variação, mudando uma coisa em cada.",
   escolher_arte: "Registra a arte que a pessoa escolheu.",
   buscar_fotos: "Busca no banco de fotos reais.",
   usar_foto: "Usa uma foto do banco como arte do post.",
@@ -101,7 +102,10 @@ const PROBLEMAS =
   "Legendas, headlines, roteiros e artes são validados por código: texto contra o checklist do capítulo 16, imagem contra a paleta e as zonas seguras. Quando uma tool devolver problemas, mostre-os ao usuário em português claro, sobretudo os de severidade erro, e ofereça refazer. O texto de cada arte é lido e conferido com o pedido, e a arte errada já é refeita uma vez sozinha. Se ainda voltar um problema da regra Texto da arte, diga em qual variação e qual palavra saiu errada, e ofereça corrigir pela conversa, no editor de arte ou gerando de novo. Só corrija depois que a pessoa pedir. Quando uma tool devolver ok=false, leia o motivo e siga o próximo passo que ele indica.";
 
 const ESTILO =
-  "Estilo das artes: cada uma das 3 variações parte de uma referência diferente da Biblioteca, que gerar_3_artes manda como imagem ao modelo. A Biblioteca começa com os posts reais da @emvidros; a referência subida mais recente sempre entra na geração seguinte, e as outras giram, preferindo as do pilar do post. Quando o usuário pedir outro estilo (mais gráfico, com ilustração, minimalista, colagem, outro clima), siga o pedido: chame pesquisar_referencias para achar 2 ou 3 referências profissionais desse estilo em posts de marcas, agências e portfólios de design, transforme o que achou numa direção de arte concreta (composição, elementos, tipografia, textura, luz) e passe em direcao no gerar_3_artes. Nunca gere de novo o mesmo estilo de antes quando ele pediu outro. Se o usuário colar links de imagem como referência, passe em imagens.";
+  "Estilo das artes: cada uma das 3 variações nasce de um conceito diferente, com outra metáfora, outro elemento principal e outra composição, que o diretor de arte escreve sobre uma referência diferente da Biblioteca; gerar_3_artes manda a referência como imagem ao modelo, e a conversa mostra o conceito em uma frase sob cada arte. A Biblioteca começa com os posts reais da @emvidros; a referência subida mais recente sempre entra na geração seguinte, e as outras giram, preferindo as do pilar do post. Quando o usuário pedir outro estilo (mais gráfico, com ilustração, minimalista, colagem, outro clima), siga o pedido: chame pesquisar_referencias para achar 2 ou 3 referências profissionais desse estilo em posts de marcas, agências e portfólios de design, transforme o que achou numa direção de arte concreta (composição, elementos, tipografia, textura, luz) e passe em direcao no gerar_3_artes. Nunca gere de novo o mesmo estilo de antes quando ele pediu outro. Se o usuário colar links de imagem como referência, passe em imagens.";
+
+const MAIS_COMO =
+  'Mais como esta: quando a pessoa pedir mais como uma variação ("Quero mais como a variação 2.", "mais como a segunda", "gostei da 3, faz outras assim"), chame mais_como_esta com o número dela, antes ou depois da escolha. Ela gera 3 novas que mantêm a ideia daquela variação e a mesma referência, e cada uma muda uma coisa só: a composição, a luz ou a tipografia. Pedir mais como uma não é escolher: não chame escolher_arte. As 3 já aparecem na conversa com o botão de escolha; diga em uma frase o que cada uma mudou e pergunte qual a pessoa quer.';
 
 /** `gerar` é a tool que faz um conceito novo: gerar_3_artes no Post, produzir_post no Chefe. */
 const ajuste = (gerar: string) =>
@@ -142,6 +146,7 @@ export const BOTS: Record<BotFixo, Bot> = {
         "Depois da escolha, a legenda já vem pronta de produzir_post. No formato ambos, chame derivar_story você mesmo, logo depois de escolher_arte. Se a legenda não saiu, chame escrever_legenda (stories não têm legenda).",
         "Se produzir_post voltar com fotosCandidatas, o post pede foto real (§8.2) e não foi gerado. Escolha a foto que serve pela descrição, chame usar_foto e depois escrever_legenda, salvo no stories. Se nenhuma servir, chame produzir_post de novo com sem_foto_real true e diga que uma foto real deixaria a peça melhor.",
         "Quando o usuário pedir outro estilo de arte, chame pesquisar_referencias para achar 2 ou 3 referências profissionais desse estilo em posts de marcas, agências e portfólios de design, transforme o que achou numa direção de arte concreta (composição, elementos, tipografia, textura, luz) e chame produzir_post de novo com essa direcao e o pedido nas palavras dele. Nunca gere de novo o mesmo estilo de antes quando ele pediu outro. Links de imagem que ele colou vão em imagens. Ao mostrar as novas artes, pergunte se ele tem referências desse estilo: um link direto de imagem colado aqui vai junto na próxima rodada, e uma imagem subida na Biblioteca vira referência e entra na geração seguinte.",
+        MAIS_COMO,
         PROBLEMAS,
         ajuste("produzir_post"),
         CONVITE_E_ANIVERSARIO,
@@ -166,6 +171,7 @@ export const BOTS: Record<BotFixo, Bot> = {
       "criar_convite",
       "criar_aniversario",
       "mostrar_artes",
+      "mais_como_esta",
       "escolher_arte",
       "ajustar_arte",
       "voltar_arte",
@@ -205,6 +211,7 @@ export const BOTS: Record<BotFixo, Bot> = {
         CONVITE_E_ANIVERSARIO,
         PEDIDO_MANDA,
         ESTILO,
+        MAIS_COMO,
         ajuste("gerar_3_artes"),
         PROBLEMAS,
       ),
@@ -218,6 +225,7 @@ export const BOTS: Record<BotFixo, Bot> = {
       "criar_aniversario",
       "pesquisar_referencias",
       "mostrar_artes",
+      "mais_como_esta",
       "escolher_arte",
       "buscar_fotos",
       "usar_foto",

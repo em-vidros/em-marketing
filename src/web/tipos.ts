@@ -57,6 +57,7 @@ export const PASSOS: Record<ToolName, { fazendo: string; feito: string }> = {
   restaurar_bot: { fazendo: "Restaurando o bot", feito: "Bot restaurado" },
   delegar_bot: { fazendo: "Chamando um bot da equipe", feito: "O bot terminou" },
   mostrar_artes: { fazendo: "Separando as artes", feito: "Artes para escolher" },
+  mais_como_esta: { fazendo: "Gerando 3 parecidas", feito: "3 parecidas geradas" },
   escolher_arte: { fazendo: "Registrando a escolha", feito: "Arte escolhida" },
   buscar_fotos: { fazendo: "Buscando fotos", feito: "Fotos buscadas" },
   usar_foto: { fazendo: "Preparando a foto", feito: "Foto preparada" },

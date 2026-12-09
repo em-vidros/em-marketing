@@ -31,7 +31,7 @@ export interface Turno {
  * lembrar grava na memória do bot que está no turno.
  */
 export const catalogo = async ({ conversaId, botId, autor, rodar, referencias, estudio }: Turno) => ({
-  ...toolsDePost(conversaId, referencias),
+  ...toolsDePost(conversaId, referencias, estudio?.arquivos),
   ...toolsDeArtesComTexto({ estudio, autor, referencias }),
   ...toolsDeFotos,
   ...toolsDeAgenda,
