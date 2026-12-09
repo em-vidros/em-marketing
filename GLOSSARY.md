@@ -59,8 +59,12 @@ Uma arte de estúdio com campos fixos, como o convite (título, evento, data, ho
 _Evite_: modelo, template, formulário
 
 **Variação**:
-Uma das três artes que um pedido gera para a pessoa escolher.
+Uma das três artes que um pedido gera para a pessoa escolher. Cada uma nasce de um conceito diferente.
 _Evite_: opção, versão
+
+**Conceito**:
+A ideia visual de uma variação, decidida antes da imagem: a metáfora, o elemento principal, a composição, a luz, o tratamento do texto e os elementos gráficos. A pessoa vê o conceito ao lado da arte e pode pedir outra parecida com ele.
+_Evite_: prompt, ideia, direção
 
 **Ajuste**:
 Uma mudança que a pessoa pede numa arte já escolhida, como trocar o título, e que altera só aquela arte, sem gerar três novas. A pessoa pede à IA ou faz no editor, como preferir.
