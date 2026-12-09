@@ -70,28 +70,32 @@ export interface IaDaArte {
 
 const IA_DA_OPENAI: IaDaArte = { dirigir: async (direcao) => dirigirArte(direcao, await openai()), gerar: generateArt, lerTexto: lerTextoDaArte };
 
+/** O pedido de artes de um post: o que o diretor de arte e cada variação recebem. */
+export interface PedidoDeArtes {
+  brief: Brief;
+  formato: Formato;
+  headline: string;
+  apoio?: string;
+  /** As palavras da pessoa, quando o post nasceu de um pedido. São fonte dos rótulos, como o brief. */
+  pedido?: string;
+  /** Estilo pedido pelo usuário. As 3 variações seguem a direção, cada uma sobre a base da sua referência. */
+  direcao?: string;
+  /** As âncoras, uma por variação, em rodízio quando vêm menos de 3. */
+  referencias: readonly ReferenciaParaGerar[];
+  /** Imagens extras do pedido (links colados, escolhas além da terceira). Vão nas 3 variações, depois da âncora. */
+  anexos: readonly Uint8Array[];
+  /** "Mais como esta": o conceito escolhido, cujo núcleo as 3 variações mantêm, mudando uma coisa cada. */
+  parecidaCom?: Conceito;
+}
+
 /**
  * US-3: o diretor de arte escreve 3 conceitos e cada variação pinta o seu, ancorada numa imagem diferente, da Biblioteca
  * ou do pedido: a variação i usa o conceito i e a âncora i. Sem âncora, a variação sai no visual padrão da casa.
  * `ia` só muda nos testes.
  */
 export async function generate3Arts(
-  opts: {
+  opts: PedidoDeArtes & {
     postId: number;
-    brief: Brief;
-    formato: Formato;
-    headline: string;
-    apoio?: string;
-    /** As palavras da pessoa, quando o post nasceu de um pedido. São fonte dos rótulos, como o brief. */
-    pedido?: string;
-    /** Estilo pedido pelo usuário. As 3 variações seguem a direção, cada uma sobre a base da sua referência. */
-    direcao?: string;
-    /** As âncoras, uma por variação, em rodízio quando vêm menos de 3. */
-    referencias: readonly ReferenciaParaGerar[];
-    /** Imagens extras do pedido (links colados, escolhas além da terceira). Vão nas 3 variações, depois da âncora. */
-    anexos: readonly Uint8Array[];
-    /** "Mais como esta": o conceito escolhido, cujo núcleo as 3 variações mantêm, mudando uma coisa cada. */
-    parecidaCom?: Conceito;
     /** Chamada a cada variação pronta, na ordem em que terminam, para a conversa mostrar a arte sem esperar as 3. */
     aoFicarPronta?: (arte: ArtVariant) => void;
   },
@@ -102,28 +106,17 @@ export async function generate3Arts(
       "§8.2: este post representa produto, obra, fábrica ou pessoas da EM Vidros e exige foto real. Peça a foto ao usuário em vez de gerar.",
     );
 
-  const { postId, brief, formato, headline, apoio, direcao, referencias, anexos } = opts;
-  const dirigidos = await ia.dirigir({ alvo: "post", brief, formato, headline, apoio, pedido: opts.pedido, direcao, ancoras: referencias, anexos: anexos.length, parecidaCom: opts.parecidaCom });
-  const fonte = fonteDosRotulos(opts);
+  const dirigidos = await ia.dirigir(direcaoDoPost(opts));
   // A semente entra no nome do arquivo: gerar de novo não sobrescreve as variações anteriores, que ficam na Biblioteca.
   const semente = Math.floor(Date.now() / 1000);
 
   return Promise.all(
-    dirigidos.map(async (dirigido, i) => {
-      const variant = i + 1;
-      const conceito: Conceito = { ...dirigido, rotulos: rotulosDoPedido(dirigido.rotulos, fonte) };
-      const ancora = referencias.length > 0 ? referencias[i % referencias.length] : undefined;
-
-      const prompt = promptDoPost({ formato, brief, headline, apoio, conceito, ancora: ancora && semImagem(ancora), anexos: anexos.length, direcao });
-      // A conferência lê a arte antes do logo: o logo colado não é texto pedido.
-      const pedido = { prompt, formato, referencias: [...(ancora ? [ancora.imagem] : []), ...anexos] };
-      const textos = palavrasDaArte(textosDaArte(formato, headline, apoio, conceito.rotulos));
-      const { gerada, problemas: doTexto } = await gerarConferida(comLembrete(ia, pedido), ia.lerTexto, textos);
-
-      const jpeg = await aplicarLogo(gerada, formato);
-      const path = await gravarArquivo("arts", `post${postId}-${formato}-v${variant}-${semente}.jpg`, jpeg, "image/jpeg");
+    dirigidos.map(async (dirigido, indice) => {
+      const variant = indice + 1;
+      const { conceito, ancora, jpeg, problemas: doTexto } = await pintarVariacao({ ...opts, dirigido, indice }, ia);
+      const path = await gravarArquivo("arts", `post${opts.postId}-${opts.formato}-v${variant}-${semente}.jpg`, jpeg, "image/jpeg");
       // A paleta só se mede no visual da casa: a referência e a direção do usuário trazem as cores delas, muitas vezes de foto.
-      const problemas = [...doTexto, ...(await validarArte(jpeg, formato, { paleta: !ancora && !direcao }))];
+      const problemas = [...doTexto, ...(await validarArte(jpeg, opts.formato, { paleta: !ancora && !opts.direcao }))];
 
       const arte: ArtVariant = { variant, ancora: ancora ? semImagem(ancora) : null, conceito, path, problemas };
       opts.aoFicarPronta?.(arte);
@@ -131,6 +124,38 @@ export async function generate3Arts(
       return arte;
     }),
   );
+}
+
+/** O que o diretor de arte recebe de um pedido de artes. */
+export const direcaoDoPost = (o: PedidoDeArtes): DirecaoDoPost => ({
+  alvo: "post",
+  brief: o.brief,
+  formato: o.formato,
+  headline: o.headline,
+  apoio: o.apoio,
+  pedido: o.pedido,
+  direcao: o.direcao,
+  ancoras: o.referencias,
+  anexos: o.anexos.length,
+  parecidaCom: o.parecidaCom,
+});
+
+/**
+ * A variação `indice` (de 0) pintada como o app pinta: o conceito com os rótulos que passam no filtro, a âncora da vez,
+ * o prompt, a conferência da grafia e a logo. Devolve o JPEG final, ainda sem gravar.
+ */
+export async function pintarVariacao(o: PedidoDeArtes & { dirigido: Conceito; indice: number }, ia: Pick<IaDaArte, "gerar" | "lerTexto">) {
+  const { formato, brief, headline, apoio, direcao, referencias, anexos } = o;
+  const conceito: Conceito = { ...o.dirigido, rotulos: rotulosDoPedido(o.dirigido.rotulos, fonteDosRotulos(o)) };
+  const ancora = referencias.length > 0 ? referencias[o.indice % referencias.length] : undefined;
+
+  const prompt = promptDoPost({ formato, brief, headline, apoio, conceito, ancora: ancora && semImagem(ancora), anexos: anexos.length, direcao });
+  // A conferência lê a arte antes do logo: o logo colado não é texto pedido.
+  const pedido = { prompt, formato, referencias: [...(ancora ? [ancora.imagem] : []), ...anexos] };
+  const textos = palavrasDaArte(textosDaArte(formato, headline, apoio, conceito.rotulos));
+  const { gerada, problemas } = await gerarConferida(comLembrete(ia, pedido), ia.lerTexto, textos);
+
+  return { conceito, ancora, prompt, jpeg: await aplicarLogo(gerada, formato), problemas };
 }
 
 /**
