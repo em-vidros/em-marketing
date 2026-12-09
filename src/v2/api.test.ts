@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { sql } from "drizzle-orm";
+import { GERACAO } from "../domain/art/arquivo";
 import { criarApi } from "./api";
 import { arquivosNoDisco } from "./arquivos";
 import { banco } from "./banco";
@@ -38,7 +39,7 @@ const iaFalsa: Ia = {
   },
   apagarAreas: async (_imagem, formato, areas) => {
     separacoes.areas.push(...areas);
-    return cenaFalsa(formato);
+    return sharp({ create: { width: GERACAO[formato].largura, height: GERACAO[formato].altura, channels: 3, background: "#E4E1D8" } }).png().toBuffer();
   },
 };
 

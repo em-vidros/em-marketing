@@ -191,19 +191,23 @@ O GPT Image 2.6 saiu em 4/11/2026 em duas variantes com o mesmo preço por token
 
 ```
 FEED
-gpt-image-2.6-sunburst · size "1088x1360" · quality "high"  →  PNG
-   ↓ resize cover + crop
-1080×1350  (4:5 exato, ≤ 1440px de largura)
-   ↓ JPEG quality 90, sRGB
+gpt-image-2.6-sunburst · size "1088x1360" · quality "high" · complexity "high"  →  PNG
+   ↓ recorte do meio (left 4, top 5), sem reamostrar
+1080×1350  (4:5 exato, ≤ 1440px de largura), sem perdas
+   ↓ logo colada
+   ↓ JPEG quality 95, croma 4:4:4, mozjpeg, sRGB (a única codificação com perda)
 arquivo final
 
 STORIES
-gpt-image-2.6-sunburst · size "1152x2048" · quality "high"  →  PNG
-   ↓ resize cover + crop
-1080×1920  (9:16 exato)
-   ↓ JPEG quality 90, sRGB
+gpt-image-2.6-sunburst · size "1088x1936" · quality "high" · complexity "high"  →  PNG
+   ↓ recorte do meio (left 4, top 8), sem reamostrar
+1080×1920  (9:16 exato), sem perdas
+   ↓ logo colada
+   ↓ JPEG quality 95, croma 4:4:4, mozjpeg, sRGB
 arquivo final
 ```
+
+Os tamanhos e os recortes ficam em `src/domain/art/arquivo.ts`, e os números do JPEG em `output` de brand/tokens.json.
 
 - A chamada é `images.edit`: o logo oficial entra como imagem de referência
 - No fluxo "Os dois", a arte escolhida entra como segunda imagem de referência, para o story manter o conceito

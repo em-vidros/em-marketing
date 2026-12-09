@@ -4,6 +4,7 @@ import { primeira } from "../../db";
 import { q } from "../../v2/banco";
 import { MODELO_DE_TEXTO, openai } from "../../openai";
 import { tokens } from "../brand";
+import { emJpeg } from "../art/arquivo";
 import type { Formato } from "../art/generate";
 
 /**
@@ -128,9 +129,8 @@ export async function contarFotos(): Promise<number> {
 }
 
 /**
- * Recorta a foto para o formato do post. Mesmo tratamento das artes geradas
- * (cover + position attention → JPEG q90 sRGB), para que o Instagram e o resto
- * do fluxo funcionem sem saber que a origem foi uma foto.
+ * Recorta a foto para o formato do post (cover + position attention) e codifica como as artes geradas,
+ * para que o Instagram e o resto do fluxo funcionem sem saber que a origem foi uma foto.
  */
 export async function prepararFoto(opts: {
   fotoId: number;
@@ -141,11 +141,7 @@ export async function prepararFoto(opts: {
   if (!foto) throw new Error(`Foto ${opts.fotoId} não existe`);
   const alvo = tokens.formats[opts.formato].final;
 
-  const jpeg = await sharp(await bytesDa(foto))
-    .resize(alvo.width, alvo.height, { fit: "cover", position: "attention" })
-    .toColorspace("srgb")
-    .jpeg({ quality: tokens.output.quality })
-    .toBuffer();
+  const jpeg = await emJpeg(sharp(await bytesDa(foto)).resize(alvo.width, alvo.height, { fit: "cover", position: "attention" })).toBuffer();
 
   const path = await gravarArquivo("arts", `post${opts.postId}-${opts.formato}-foto${foto.id}.jpg`, jpeg, "image/jpeg");
   await q`UPDATE fotos SET usos = usos + 1 WHERE id = ${foto.id}`;

@@ -3,6 +3,7 @@ import { zodTextFormat } from "openai/helpers/zod";
 import sharp from "sharp";
 import { z } from "zod";
 import { PILARES } from "../domain/art/pipeline";
+import { GERACAO, emJpeg, estenderAteAGeracao, recortarDaGeracao } from "../domain/art/arquivo";
 import { MODELO_DE_IMAGEM, MODELO_DE_TEXTO } from "../openai";
 import { fetchQueConta } from "../domain/uso";
 import { FORMATOS, Plano, type Formato } from "./camadas";
@@ -27,9 +28,6 @@ export type LeituraDaReferencia = z.infer<typeof LeituraDaReferencia>;
 
 export const LeituraDaPeca = z.object({ texto: z.string(), tema: z.string(), pilar: z.enum(PILARES) });
 export type LeituraDaPeca = z.infer<typeof LeituraDaPeca>;
-
-/** Tamanho pedido ao modelo de imagem: mesma proporção do formato, lados múltiplos de 16. */
-const TAMANHO_DA_GERACAO: Record<Formato, `${number}x${number}`> = { feed: "1024x1280", story: "1008x1792" };
 
 /** Fração de cima da cena que fica vazia para o título e o apoio. A story tem 250 px de zona segura antes do texto. */
 const TOPO_LIVRE: Record<Formato, number> = { feed: 35, story: 42 };
@@ -147,14 +145,15 @@ export function iaDaOpenAI(chave: () => Promise<string | undefined>): Ia {
       const resposta = await (await cliente()).images.generate({
         model: MODELO_DE_IMAGEM,
         prompt: comComposicao(prompt, formato),
-        size: TAMANHO_DA_GERACAO[formato],
-        quality: "medium",
-        output_format: "jpeg",
+        size: GERACAO[formato].tamanho,
+        quality: "high",
+        complexity: "high",
+        output_format: "png",
       });
       const base64 = resposta.data?.[0]?.b64_json;
       if (!base64) throw new Error("O modelo de imagem não devolveu a cena.");
-      const { largura, altura } = FORMATOS[formato];
-      return sharp(Buffer.from(base64, "base64")).resize(largura, altura, { fit: "cover" }).jpeg({ quality: 90 }).toBuffer();
+
+      return emJpeg(await recortarDaGeracao(Buffer.from(base64, "base64"), formato)).toBuffer();
     },
 
     lerElementos: async (imagem, formato) => lerElementosCom(await cliente(), imagem, formato),
@@ -178,32 +177,34 @@ export async function lerElementosCom(cliente: OpenAI, imagem: Uint8Array, forma
   return resposta.output_parsed;
 }
 
-/** Refaz só as áreas, com máscara, seguindo o prompt. Devolve a imagem inteira redesenhada, no tamanho do modelo. */
+/**
+ * Refaz só as áreas, com máscara, seguindo o prompt. A arte vai ao modelo com a borda repetida até o tamanho dele, e as
+ * áreas se deslocam pela mesma margem: cada pixel fora delas volta no mesmo lugar. Devolve a imagem no tamanho do modelo.
+ */
 export async function editarComMascara(cliente: OpenAI, imagem: Uint8Array, formato: Formato, areas: Area[], prompt: string): Promise<Uint8Array> {
-  const [w, h] = TAMANHO_DA_GERACAO[formato].split("x").map(Number) as [number, number];
-  const { largura, altura } = FORMATOS[formato];
-  const [ex, ey] = [w / largura, h / altura];
+  const { largura: w, altura: h, tamanho, left, top } = GERACAO[formato];
   // Na máscara, o transparente é o que o modelo refaz; o resto fica opaco.
   const alfa = Buffer.alloc(w * h, 255);
   for (const a of areas) {
-    const x0 = Math.floor(a.x * ex);
-    const x1 = Math.min(w, Math.ceil((a.x + a.largura) * ex));
-    for (let y = Math.floor(a.y * ey); y < Math.min(h, Math.ceil((a.y + a.altura) * ey)); y++) alfa.fill(0, y * w + x0, y * w + x1);
+    const [x0, x1] = [left + a.x, Math.min(w, left + a.x + a.largura)];
+    for (let y = top + a.y; y < Math.min(h, top + a.y + a.altura); y++) alfa.fill(0, y * w + x0, y * w + x1);
   }
   const mascara = await sharp({ create: { width: w, height: h, channels: 3, background: "#000" } })
     .joinChannel(alfa, { raw: { width: w, height: h, channels: 1 } })
     .png()
     .toBuffer();
+
   // Com qualidade alta e output_format png, o modelo devolveu as áreas transparentes em vez de preenchidas.
   const resposta = await cliente.images.edit({
     model: MODELO_DE_IMAGEM,
-    image: await toFile(await sharp(imagem).resize(w, h, { fit: "fill" }).png().toBuffer(), "arte.png", { type: "image/png" }),
+    image: await toFile(await estenderAteAGeracao(imagem, formato).png().toBuffer(), "arte.png", { type: "image/png" }),
     mask: await toFile(mascara, "mascara.png", { type: "image/png" }),
     prompt,
-    size: TAMANHO_DA_GERACAO[formato],
+    size: tamanho,
     quality: "medium",
   });
   const base64 = resposta.data?.[0]?.b64_json;
   if (!base64) throw new Error("O modelo de imagem não devolveu a imagem editada.");
+
   return Buffer.from(base64, "base64");
 }

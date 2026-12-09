@@ -1,6 +1,7 @@
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 import sharp from "sharp";
+import { emJpeg } from "../domain/art/arquivo";
 import { AJUSTES_NEUTROS, FORMATOS, PROPORCAO_DO_LOGO, recorteDaCena, transformacaoDa, type Ajustes, type Camada } from "./camadas";
 import { arquivoDaMarca, chaveDaFonte, FACES_DA_MARCA, type Peso } from "./fontes";
 import { bytesDaFonte } from "./fontsource";
@@ -80,7 +81,7 @@ export async function renderizar(desenho: Desenho, cena: Uint8Array, ler?: LerAr
 
 async function desenhar({ formato, camadas: pedidas, ajustes }: Desenho, cena: Uint8Array, ler?: LerArquivo) {
   const { largura, altura } = FORMATOS[formato];
-  const [fundo, { fontes, camadas }] = await Promise.all([tratarCena(cena, ajustes, largura, altura), fontesDoCatalogo(pedidas)]);
+  const [fundo, { fontes, camadas }] = await Promise.all([fundoDaCena(cena, ajustes, largura, altura), fontesDoCatalogo(pedidas)]);
 
   const imagens = new Map<string, string>();
   for (const c of camadas)
@@ -93,7 +94,7 @@ async function desenhar({ formato, camadas: pedidas, ajustes }: Desenho, cena: U
     props: {
       style: { width: largura, height: altura, display: "flex", position: "relative", backgroundColor: "#F0EFEA" },
       children: [
-        { type: "img", props: { src: dataUri("image/jpeg", fundo), width: largura, height: altura, style: { position: "absolute", left: 0, top: 0 } } },
+        { type: "img", props: { src: fundo, width: largura, height: altura, style: { position: "absolute", left: 0, top: 0 } } },
         ...camadas.map((c) => noDaCamada(c, imagens)),
       ],
     },
@@ -130,21 +131,21 @@ export async function renderizarJpeg(desenho: Desenho, cena: Uint8Array, ler?: L
   // pré-multiplicado do resvg é o mesmo RGBA do PNG.
   const imagem = await desenhar(desenho, cena, ler);
   const raw = { width: imagem.width, height: imagem.height, channels: 4 } as const;
-  return new Uint8Array(await sharp(imagem.pixels, { raw }).toColorspace("srgb").jpeg({ quality: 90, mozjpeg: true }).toBuffer());
+  return new Uint8Array(await emJpeg(sharp(imagem.pixels, { raw })).toBuffer());
 }
 
 type Imagem = ReturnType<typeof sharp>;
 type Passo = (imagem: Imagem) => Imagem;
 
 /**
- * Enquadra a cena e aplica os ajustes como os filtros CSS que o editor usa no navegador (brightness, contrast,
- * saturate, blur, nessa ordem), um passo por vez: o CSS corta cada filtro em 0..255 antes do próximo, e cada passo do
- * sharp também.
+ * O fundo da arte, como data URI. Enquadra a cena e aplica os ajustes como os filtros CSS que o editor usa no navegador
+ * (brightness, contrast, saturate, blur, nessa ordem), um passo por vez: o CSS corta cada filtro em 0..255 antes do
+ * próximo, e cada passo do sharp também. A cena tratada vai em PNG, para a arte final ser a única codificação com perda.
  */
-async function tratarCena(cena: Uint8Array, ajustes: Ajustes, largura: number, altura: number): Promise<Uint8Array> {
+async function fundoDaCena(cena: Uint8Array, ajustes: Ajustes, largura: number, altura: number): Promise<string> {
   const enquadrada = ajustes.zoom !== AJUSTES_NEUTROS.zoom;
   const passos = passosDosAjustes(ajustes);
-  if (!enquadrada && passos.length === 0) return cena;
+  if (!enquadrada && passos.length === 0) return dataUri("image/jpeg", cena);
 
   const original = await sharp(cena).metadata();
   const recorte = recorteDaCena(ajustes, original.width ?? largura, original.height ?? altura);
@@ -157,7 +158,7 @@ async function tratarCena(cena: Uint8Array, ajustes: Ajustes, largura: number, a
     raw = { width: info.width, height: info.height, channels: info.channels };
   }
 
-  return new Uint8Array(await sharp(bytes, { raw }).jpeg({ quality: 95 }).toBuffer());
+  return dataUri("image/png", await sharp(bytes, { raw }).png().toBuffer());
 }
 
 function passosDosAjustes({ brilho, contraste, saturacao, desfoque }: Ajustes): Passo[] {

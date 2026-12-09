@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { z } from "zod";
+import { emJpeg, recortarDaGeracao } from "../domain/art/arquivo";
 import { FORMATOS, LIMITES, type Camada, type Formato } from "./camadas";
 import type { Peso } from "./fontes";
 
@@ -148,7 +149,8 @@ const cinza = (largura: number, altura: number) => ({ raw: { width: largura, hei
 const RECUO_DO_REMENDO = 8;
 
 /**
- * Cola na original só as áreas que o modelo refez, com a borda suavizada. O modelo redesenha a imagem inteira,
+ * Cola na original só as áreas que o modelo refez, com a borda suavizada. `apagada` vem no tamanho do modelo e a arte
+ * sai do meio dela, como em editarComMascara, sem reamostrar. O modelo redesenha a imagem inteira,
  * e fora das áreas ele também muda coisas, como um número desenhado numa ilustração.
  * `comTexto`: a área ganha texto novo, que pode ser escuro, então o teste do buraco preto não vale.
  */
@@ -160,7 +162,7 @@ export async function remendar(original: Uint8Array, apagada: Uint8Array, areas:
     const x1 = Math.max(x0, a.x + a.largura - RECUO_DO_REMENDO);
     for (let y = a.y + RECUO_DO_REMENDO; y < a.y + a.altura - RECUO_DO_REMENDO; y++) furo.fill(255, y * W + x0, y * W + x1);
   }
-  const rgba = await sharp(apagada).resize(W, H, { fit: "fill" }).ensureAlpha().raw().toBuffer();
+  const rgba = await (await recortarDaGeracao(apagada, formato)).ensureAlpha().raw().toBuffer();
   const antes = await sharp(original).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
   const preto = (px: Buffer, i: number, canais: number) => px[i * canais]! + px[i * canais + 1]! + px[i * canais + 2]! < 40;
   let dentro = 0;
@@ -181,5 +183,5 @@ export async function remendar(original: Uint8Array, apagada: Uint8Array, areas:
   // O alfa sai num passo só dele: no mesmo pipeline do joinChannel, o sharp perde o canal novo.
   const rgb = await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).removeAlpha().raw().toBuffer();
   const remendo = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).joinChannel(borda, cinza(W, H)).png().toBuffer();
-  return sharp(original).resize(W, H, { fit: "fill" }).composite([{ input: remendo }]).jpeg({ quality: 90 }).toBuffer();
+  return emJpeg(sharp(original).resize(W, H, { fit: "fill" }).composite([{ input: remendo }])).toBuffer();
 }

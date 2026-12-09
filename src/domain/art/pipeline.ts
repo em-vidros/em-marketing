@@ -153,7 +153,7 @@ function linguagemVisual(visual: Visual): string {
 /** Os modelos que o pipeline chama. Os testes trocam os dois juntos, para nenhum teste chegar à OpenAI. */
 export interface IaDaArte {
   gerar: typeof generateArt;
-  lerTexto: (jpeg: Uint8Array) => Promise<string[]>;
+  lerTexto: (imagem: Uint8Array) => Promise<string[]>;
 }
 
 const IA_DA_OPENAI: IaDaArte = { gerar: generateArt, lerTexto: lerTextoDaArte };

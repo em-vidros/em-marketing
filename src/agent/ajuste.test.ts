@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import sharp from "sharp";
 import { gravarArquivo } from "../armazem";
 import type { IaDoAjuste } from "../domain/art/ajuste";
+import { GERACAO } from "../domain/art/arquivo";
 import { ajustarArteDoPost, voltarArteDoPost } from "./ajuste";
 import { abrirConversa, criarPost, gravarPost, postDaConversa, transicionar, type EtapaPost, type Evento } from "./post";
 
@@ -14,7 +15,7 @@ const iaFalsa: IaDoAjuste = {
     logo: null,
   }),
   acharObjeto: async () => null,
-  editarArea: async () => sharp({ create: { width: 1024, height: 1280, channels: 3, background: "#2F646A" } }).png().toBuffer(),
+  editarArea: async () => sharp({ create: { width: GERACAO.feed.largura, height: GERACAO.feed.altura, channels: 3, background: "#2F646A" } }).png().toBuffer(),
   lerTexto: async () => ["Box sob medida em 7 dias"],
 };
 

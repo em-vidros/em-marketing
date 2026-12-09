@@ -1,6 +1,7 @@
 import { Resvg } from "@resvg/resvg-js";
 import sharp, { type OverlayOptions } from "sharp";
 import { readFileSync } from "node:fs";
+import { emJpeg } from "./arquivo";
 
 /**
  * A logo oficial entra por código, nunca pelo modelo de imagem: ele redesenhava a marca e copiava as
@@ -48,20 +49,20 @@ async function luminancia(img: Buffer, area: { left: number; top: number; width:
   return soma / px.length / 255;
 }
 
-const colar = (jpeg: Buffer, camadas: OverlayOptions[]) => sharp(jpeg).composite(camadas).jpeg({ quality: 90 }).toBuffer();
+const colar = (arte: Buffer, camadas: OverlayOptions[]) => emJpeg(sharp(arte).composite(camadas)).toBuffer();
 
-/** Cola a logo oficial no canto pedido. A versão sai do fundo daquele canto. */
-export async function aplicarLogo(jpeg: Buffer, formato: "feed" | "stories", canto: Canto = "inferior-direito"): Promise<Buffer> {
-  const { width, height } = await sharp(jpeg).metadata();
+/** Cola a logo oficial no canto pedido e devolve a arte em JPEG. A versão sai do fundo daquele canto. */
+export async function aplicarLogo(arte: Buffer, formato: "feed" | "stories", canto: Canto = "inferior-direito"): Promise<Buffer> {
+  const { width, height } = await sharp(arte).metadata();
   if (!width || !height) throw new Error("Arte sem dimensão para aplicar a logo.");
   const m = MEDIDAS[formato];
   const altura = Math.round(m.largura * PROPORCAO);
   const left = canto === "inferior-direito" ? width - m.margem - m.largura : canto === "inferior-esquerdo" ? m.margem : Math.round((width - m.largura) / 2);
   const top = height - m.base - altura;
-  const luz = await luminancia(jpeg, { left, top, width: m.largura, height: altura });
+  const luz = await luminancia(arte, { left, top, width: m.largura, height: altura });
   // Fundo claro: colorida. Escuro: toda branca. Meio-tom (teal médio, foto): branca dentro do selo, para não sumir.
-  if (luz >= 0.62) return colar(jpeg, [{ input: rasterizar("cor", m.largura), left, top }]);
-  if (luz < 0.35) return colar(jpeg, [{ input: rasterizar("branca", m.largura), left, top }]);
+  if (luz >= 0.62) return colar(arte, [{ input: rasterizar("cor", m.largura), left, top }]);
+  if (luz < 0.35) return colar(arte, [{ input: rasterizar("branca", m.largura), left, top }]);
   const { padding, raio, cor } = SELO;
   const w = m.largura + padding * 2;
   const h = altura + padding * 2;
@@ -69,7 +70,7 @@ export async function aplicarLogo(jpeg: Buffer, formato: "feed" | "stories", can
   // O selo cresce para fora a partir da posição da logo, mas nunca passa da borda da arte.
   const seloLeft = Math.min(Math.max(left - padding, 16), width - w - 16);
   const seloTop = Math.min(top - padding, height - h - 16);
-  return colar(jpeg, [
+  return colar(arte, [
     { input: new Resvg(selo, { font: SEM_FONTES }).render().asPng(), left: seloLeft, top: seloTop },
     { input: rasterizar("branca", m.largura), left: seloLeft + padding, top: seloTop + padding },
   ]);

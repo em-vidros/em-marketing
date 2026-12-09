@@ -5,6 +5,7 @@ import { gravarArquivo } from "../armazem";
 import { urlDaMidia } from "../db";
 import { escreverLegenda } from "../domain/caption";
 import { naTravaDaFila } from "../domain/scheduler";
+import { emJpeg } from "../domain/art/arquivo";
 import type { Problema } from "../domain/brand/validate";
 import { PIXELS_MAXIMOS } from "./arquivos";
 import { q, type Banco } from "./banco";
@@ -40,12 +41,12 @@ export async function receberPecaPronta(
   { bytes, criadaPor }: { bytes: Uint8Array; criadaPor: string },
 ): Promise<{ ok: true; peca: PecaProntaComImagem } | RecusaDaPeca> {
   // O PNG pode ter fundo transparente, que o JPEG não tem; branco é o que o Canva mostra atrás.
-  const { data: jpeg, info } = await sharp(bytes, { limitInputPixels: PIXELS_MAXIMOS })
-    .rotate()
-    .resize(LADO_MAXIMO, LADO_MAXIMO, { fit: "inside", withoutEnlargement: true })
-    .flatten({ background: "#FFFFFF" })
-    .jpeg({ quality: 92 })
-    .toBuffer({ resolveWithObject: true });
+  const { data: jpeg, info } = await emJpeg(
+    sharp(bytes, { limitInputPixels: PIXELS_MAXIMOS })
+      .rotate()
+      .resize(LADO_MAXIMO, LADO_MAXIMO, { fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#FFFFFF" }),
+  ).toBuffer({ resolveWithObject: true });
   const formato = formatoDaProporcao(info.width, info.height);
   if (!formato)
     return {

@@ -2,6 +2,7 @@ import { zodTextFormat } from "openai/helpers/zod";
 import sharp from "sharp";
 import { z } from "zod";
 import { MODELO_DE_TEXTO, openai } from "../../openai";
+import { doEstudio } from "./arquivo";
 import { FORMATOS, type Formato as FormatoDoEstudio } from "../../v2/camadas";
 import { editarComMascara, lerElementosCom } from "../../v2/ia";
 import { comFolga, remendar, type Area, type Elementos } from "../../v2/separar";
@@ -23,8 +24,6 @@ export interface IaDoAjuste {
 }
 
 export type Ajustada = { ok: true; jpeg: Uint8Array; area: Area; problemas: Problema[] } | { ok: false; motivo: string };
-
-const doEstudio = (f: Formato): FormatoDoEstudio => (f === "stories" ? "story" : "feed");
 
 const MARGEM = 40;
 

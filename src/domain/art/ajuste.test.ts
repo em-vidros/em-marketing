@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import sharp from "sharp";
 import type { Area, Elementos } from "../../v2/separar";
+import { GERACAO } from "./arquivo";
 import { ajustarArte, type IaDoAjuste, type PedidoDeAjuste } from "./ajuste";
 import { REGRA_DO_TEXTO } from "./conferencia";
 
@@ -11,7 +12,7 @@ const ELEMENTOS: Elementos = { textos: [bloco("Box sob medida", 300), bloco("Ent
 
 /** A arte off-white; a IA falsa devolve a imagem inteira vermelha, para o teste ver onde ela entrou. */
 const arte = () => sharp({ create: { width: W, height: H, channels: 3, background: "#F0EFEA" } }).jpeg().toBuffer();
-const vermelha = () => sharp({ create: { width: 1024, height: 1280, channels: 3, background: "#D02020" } }).png().toBuffer();
+const vermelha = () => sharp({ create: { width: GERACAO.feed.largura, height: GERACAO.feed.altura, channels: 3, background: "#D02020" } }).png().toBuffer();
 
 function iaFalsa(leituras: string[][] = [], caixa: Area | null = null) {
   const edicoes: { area: Area; prompt: string }[] = [];
