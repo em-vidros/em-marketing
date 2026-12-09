@@ -136,13 +136,21 @@ export async function compararQualidades(
 }
 
 /**
- * O que uma chamada costuma consumir, para a estimativa antes de gastar. Os tokens de saída de uma arte 1088x1360
- * seguem a escala publicada da série gpt-image (cerca de 1.500 em medium e 5.900 em high para 1024x1536); não foram
- * medidos neste modelo. O relatório depois mostra o gasto real ao lado desta estimativa.
+ * Tokens de saída de uma arte de feed 1088x1360, pela calculadora oficial do gpt-image-2.6 em
+ * developers.openai.com/api/docs/guides/image-generation, conferida em 9/12/2026.
  */
-const SAIDA_ESTIMADA: Record<QualidadeComparada, number> = { medium: 1_500, high: 5_900 };
-const TOKENS_DE_TEXTO_DO_PROMPT = 800;
-const TOKENS_DA_REFERENCIA = 1_100;
+const SAIDA_DO_FEED: Record<Qualidade, number> = { low: 761, medium: 1_311, high: 1_587, xhigh: 2_840 };
+
+/** A maior entrada medida numa chamada com referência, texto e imagem somados, em US$. */
+const ENTRADA_MEDIDA_MAXIMA = 0.019;
+
+/** US$ de uma arte de feed numa qualidade, com a entrada no maior valor medido. */
+export function custoEstimadoDaArte(qualidade: Qualidade): number {
+  const saida = custoDe({ modelo: MODELO_DE_IMAGEM, entrada: 0, saida: SAIDA_DO_FEED[qualidade] });
+  if (saida === null) throw new Error(`${MODELO_DE_IMAGEM} está fora da tabela de preços: não há como estimar.`);
+
+  return saida + ENTRADA_MEDIDA_MAXIMA;
+}
 
 export interface Estimativa {
   porQualidade: Record<QualidadeComparada, number>;
@@ -150,12 +158,9 @@ export interface Estimativa {
   chamadas: number;
 }
 
-/** US$ que `n` pedidos custam pela tabela de precos.ts, nas duas qualidades. */
-export function estimarCusto(n: number, comReferencia = true): Estimativa {
-  const imagem = comReferencia ? TOKENS_DA_REFERENCIA : 0;
-  const porChamada = (q: QualidadeComparada) =>
-    custoDe({ modelo: MODELO_DE_IMAGEM, entrada: TOKENS_DE_TEXTO_DO_PROMPT + imagem, entradaImagem: imagem, saida: SAIDA_ESTIMADA[q] }) ?? 0;
-  const porQualidade = { medium: porChamada("medium") * n, high: porChamada("high") * n };
+/** US$ que `n` pedidos custam nas duas qualidades. */
+export function estimarCusto(n: number): Estimativa {
+  const porQualidade = { medium: custoEstimadoDaArte("medium") * n, high: custoEstimadoDaArte("high") * n };
   return { porQualidade, total: porQualidade.medium + porQualidade.high, chamadas: n * QUALIDADES.length };
 }
 

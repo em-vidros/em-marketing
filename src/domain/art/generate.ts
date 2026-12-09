@@ -9,7 +9,7 @@ import { GERACAO, doEstudio, recortarDaGeracao } from "./arquivo";
 export type Formato = "feed" | "stories";
 
 /** A qualidade pedida ao modelo de imagem. Cada nível custa mais tokens de saída; scripts/comparar-qualidade.ts mede a diferença. */
-export type Qualidade = "low" | "medium" | "high";
+export type Qualidade = "low" | "medium" | "high" | "xhigh";
 
 /**
  * Gera uma arte no formato pedido e recorta a dimensão exata do meio da imagem do modelo, sem reamostrar.

@@ -50,7 +50,7 @@ for (const pedido of PEDIDOS_DE_EXEMPLO.slice(0, n)) {
   pedidos.push({ pedido, referencia });
 }
 
-const estimativa = estimarCusto(n, pedidos.every((p) => p.referencia));
+const estimativa = estimarCusto(n);
 console.log(`${n} pedidos em ${QUALIDADES.join(" e ")}: ${estimativa.chamadas} chamadas ao ${MODELO_DE_IMAGEM}, uma de cada vez.`);
 console.log(`Estimativa pela tabela de preços: medium ${dinheiro(estimativa.porQualidade.medium)}, high ${dinheiro(estimativa.porQualidade.high)}, total ${dinheiro(estimativa.total)}.`);
 console.log("É uma estimativa: os tokens de saída reais podem passar disso.");

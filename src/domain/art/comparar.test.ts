@@ -67,7 +67,6 @@ describe("estimarCusto", () => {
     expect(tres.total).toBeCloseTo(um.total * 3, 10);
     expect(tres.chamadas).toBe(6);
     expect(tres.porQualidade.high).toBeGreaterThan(tres.porQualidade.medium);
-    expect(estimarCusto(3, false).total).toBeLessThan(tres.total);
   });
 });
 
