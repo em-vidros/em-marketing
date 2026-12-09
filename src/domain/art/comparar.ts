@@ -19,7 +19,7 @@ export interface PedidoDeExemplo {
   titulo: string;
   brief: Brief;
   headline: string;
-  apoio: string;
+  apoio?: string;
 }
 
 /** Pedidos fixos, um por tema que a casa publica. O comando usa os primeiros N. */
