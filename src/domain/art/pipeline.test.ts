@@ -3,50 +3,48 @@ import { rmSync } from "node:fs";
 import sharp from "sharp";
 import type { generateArt } from "./generate";
 import { REGRA_DO_TEXTO } from "./conferencia";
-import { buildPrompt, deriveStory, generate3Arts, type ArtVariant, type Brief, type IaDaArte, type Visual } from "./pipeline";
+import type { Conceito, TresConceitos } from "./conceito";
+import { deriveStory, generate3Arts, type Ancora, type ArtVariant, type Brief, type IaDaArte } from "./pipeline";
+import { POLITICA_DA_MARCA, promptDoPost } from "./prompt";
 
 const brief: Brief = { pilar: "AUTORIDADE", tema: "espessura certa por aplicação", angulo: "box e guarda-corpo", precisaFotoReal: false };
-const daCasa: Visual = { tipo: "casa" };
-const VISUAIS: Visual[] = [{ tipo: "referencia", leitura: "Faixa teal sob foto de arquitetura." }, daCasa, { tipo: "pedido" }];
+const conceito = (n: number, rotulos: string[] = []): Conceito => ({
+  resumo: `Ideia ${n}`,
+  cena: `scene of concept ${n}`,
+  tipografia: `type treatment ${n}`,
+  rotulos,
+});
+const tres = (rotulos: string[][] = [[], [], []]): TresConceitos => [conceito(1, rotulos[0]), conceito(2, rotulos[1]), conceito(3, rotulos[2])];
+const ANCORAS: (Ancora | undefined)[] = [{ origem: "biblioteca", id: "r", arquivo: "r.png", leitura: "Faixa teal sob foto de arquitetura." }, { origem: "pedido", arquivo: "p.png" }, undefined];
 
-describe("buildPrompt", () => {
-  test("não sobra marca do molde em nenhum visual e formato", () => {
-    for (const visual of VISUAIS) {
-      for (const formato of ["feed", "stories"] as const) {
-        const prompt = buildPrompt({ formato, brief, headline: "Teste", apoio: "Apoio", visual, anexos: 1, direcao: "colagem" });
-        expect(prompt).not.toMatch(/\{[A-Z_]+\}/);
-        expect(prompt).toContain('Headline: "Teste"');
-      }
+describe("promptDoPost", () => {
+  test("todo prompt pinta cada texto entre aspas, proíbe outro texto e leva a política da marca, com e sem referência", () => {
+    for (const ancora of ANCORAS) {
+      const prompt = promptDoPost({ formato: "feed", brief, headline: "Vidro certo", apoio: "Espessura por aplicação", conceito: conceito(1, ["box", "guarda-corpo"]), ancora, anexos: 1 });
+      for (const linha of ['Headline: "Vidro certo"', 'Support line: "Espessura por aplicação"', 'Label: "box"', 'Label: "guarda-corpo"']) expect(prompt).toContain(linha);
+      expect(prompt).toContain("No other text anywhere in the image");
+      expect(prompt).toContain(POLITICA_DA_MARCA);
+      expect(prompt).toContain("scene of concept 1");
+      expect(prompt).toContain("type treatment 1");
     }
   });
 
-  test("story declara as zonas seguras corretas do §6.2", () => {
-    const prompt = buildPrompt({ formato: "stories", brief, headline: "H", visual: daCasa });
-    expect(prompt).toContain("top 250px");
-    expect(prompt).toContain("bottom 340px");
-    expect(prompt).toContain("80px side margins");
-  });
-
-  test("feed não leva zona segura de story", () => {
-    expect(buildPrompt({ formato: "feed", brief, headline: "H", visual: daCasa })).not.toContain("320px");
+  test("story declara as zonas seguras corretas do §6.2 e o feed não", () => {
+    const story = promptDoPost({ formato: "stories", brief, headline: "H", conceito: conceito(1), anexos: 0 });
+    expect(story).toContain("top 250px");
+    expect(story).toContain("bottom 340px");
+    expect(story).toContain("80px side margins");
+    expect(promptDoPost({ formato: "feed", brief, headline: "H", conceito: conceito(1), anexos: 0 })).not.toContain("340px");
   });
 
   test("apoio só entra no feed", () => {
-    expect(buildPrompt({ formato: "feed", brief, headline: "H", apoio: "linha de apoio", visual: daCasa })).toContain("linha de apoio");
-    expect(buildPrompt({ formato: "stories", brief, headline: "H", apoio: "linha de apoio", visual: daCasa })).not.toContain("linha de apoio");
-  });
-
-  test("todo prompt carrega as restrições do §8.2 e da paleta", () => {
-    for (const visual of VISUAIS) {
-      const prompt = buildPrompt({ formato: "feed", brief: { ...brief, pilar: "MARCA" }, headline: "H", visual });
-      expect(prompt).toContain("must be real photography");
-      expect(prompt).toContain("#2F646A");
-      expect(prompt).not.toMatch(/#(2C7A75|5FA9A2|3FA9A0|00A99D|3D3D3D)/i);
-    }
+    const comApoio = (formato: "feed" | "stories") => promptDoPost({ formato, brief, headline: "H", apoio: "linha de apoio", conceito: conceito(1), anexos: 0 });
+    expect(comApoio("feed")).toContain("linha de apoio");
+    expect(comApoio("stories")).not.toContain("linha de apoio");
   });
 
   test("o estilo que o usuário pediu entra no prompt e manda sobre o visual da referência", () => {
-    const prompt = buildPrompt({ formato: "feed", brief, headline: "H", visual: VISUAIS[0]!, direcao: "ilustração flat com traço de giz" });
+    const prompt = promptDoPost({ formato: "feed", brief, headline: "H", conceito: conceito(1), ancora: ANCORAS[0], anexos: 0, direcao: "ilustração flat com traço de giz" });
     expect(prompt).toContain("overrides the visual language");
     expect(prompt).toContain("ilustração flat com traço de giz");
   });
@@ -60,22 +58,48 @@ describe("generate3Arts", () => {
     const cena = await sharp({ create: { width: 1080, height: 1350, channels: 3, background: cor } }).jpeg().toBuffer();
     const gerar = async (pedido: Pedido) => (pedidos.push(pedido), cena);
 
-    const artes: ArtVariant[] = await generate3Arts({ postId: 990_001, brief, formato: "feed", headline: "Vidro certo", ...opts }, { gerar, lerTexto: async () => ["Vidro certo"] });
+    const artes: ArtVariant[] = await generate3Arts(
+      { postId: 990_001, brief, formato: "feed", headline: "Vidro certo", ...opts },
+      { dirigir: async () => tres(), gerar, lerTexto: async () => ["Vidro certo"] },
+    );
     for (const a of artes) rmSync(a.path, { force: true });
 
     return { artes, pedidos };
   }
 
-  test("cada variação parte de uma referência diferente: a imagem dela vai primeiro, a leitura dela vai no prompt e as imagens coladas vão depois", async () => {
+  test("a variação i pinta o conceito i sobre a referência i: a imagem dela vai primeiro, a leitura dela vai no prompt e as imagens coladas vão depois", async () => {
     const referencias = ["a", "b", "c"].map((id, i) => ({ origem: "biblioteca" as const, id, arquivo: `${id}.png`, leitura: `leitura da ${id}`, imagem: new Uint8Array([i + 1]) }));
     const colada = new Uint8Array([9]);
     const { artes, pedidos } = await gerarComFalso({ referencias, anexos: [colada] });
 
-    expect(artes.map((a) => a.ancora)).toEqual(referencias.map(({ imagem: _, ...ancora }) => ancora));
-    for (const r of referencias) {
+    expect(artes.map((a) => [a.ancora, a.conceito?.cena])).toEqual(referencias.map(({ imagem: _, ...ancora }, i) => [ancora, `scene of concept ${i + 1}`]));
+    for (const [i, r] of referencias.entries()) {
       const pedido = pedidos.find((p) => p.prompt.includes(r.leitura));
       expect(pedido?.referencias).toEqual([r.imagem, colada]);
+      expect(pedido?.prompt).toContain(`scene of concept ${i + 1}`);
     }
+  });
+
+  test("os rótulos que não estão no brief nem na headline ficam fora do prompt, e cada variação confere a grafia dos rótulos dela", async () => {
+    const pedidos: Pedido[] = [];
+    const cena = await sharp({ create: { width: 1080, height: 1350, channels: 3, background: "#F0EFEA" } }).jpeg().toBuffer();
+    const artes = await generate3Arts(
+      { postId: 990_005, brief, formato: "feed", headline: "Vidro certo", apoio: "Sem erro de grafia", referencias: [], anexos: [] },
+      {
+        dirigir: async () => tres([["Box", "5 anos de garantia"], ["guarda-corpo"], []]),
+        gerar: async (pedido) => (pedidos.push(pedido), cena),
+        lerTexto: async () => ["Vidro certo", "Sem erro de grafia"],
+      },
+    );
+    for (const a of artes) rmSync(a.path, { force: true });
+
+    expect(artes.map((a) => a.conceito?.rotulos)).toEqual([["Box"], ["guarda-corpo"], []]);
+    expect(pedidos.some((p) => p.prompt.includes("garantia"))).toBe(false);
+    expect(artes.map((a) => a.problemas.filter((p) => p.regra === REGRA_DO_TEXTO).map((p) => p.detalhe))).toEqual([
+      ['Na arte, faltou "Box".'],
+      ['Na arte, faltou "guarda"; faltou "corpo".'],
+      [],
+    ]);
   });
 
   test("com a Biblioteca vazia, as 3 variações saem no visual da casa, sem imagem de referência", async () => {
@@ -123,6 +147,7 @@ describe("conferência do texto da arte", () => {
       segunda: await sharp({ create: { width: 1080, height: 1350, channels: 3, background: CORES.segunda } }).jpeg().toBuffer(),
     };
     const ia: IaDaArte = {
+      dirigir: async () => tres(),
       gerar: async (pedido) => {
         pedidos.push(pedido);
         const vez = pedido.prompt.includes("SPELLING CHECK") ? "segunda" : "primeira";

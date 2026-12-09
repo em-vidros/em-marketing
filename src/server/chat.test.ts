@@ -11,7 +11,7 @@ import { rmSync } from "node:fs";
 import sharp from "sharp";
 import { postDaConversa } from "../agent/post";
 import type { CarregarReferencias } from "../v2/referencias";
-import { openaiFalsa } from "../../test/openaiFalsa";
+import { CONCEITOS_FALSOS, openaiFalsa } from "../../test/openaiFalsa";
 import { rotaDeChat } from "./chat";
 
 type Chunk = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>["stream"] extends ReadableStream<infer C> ? C : never;
@@ -247,12 +247,12 @@ describe("parar", () => {
   });
 });
 
-/** A resposta da OpenAI à leitura do texto de uma arte, no formato da Responses API. */
-const lidoNaArte = (texto: string) => ({
+/** Uma resposta da Responses API com o JSON dado. */
+const respostaComJson = (json: object) => ({
   id: "resp_teste",
   object: "response",
   status: "completed",
-  output: [{ id: "msg_teste", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: JSON.stringify({ textos: [texto] }), annotations: [] }] }],
+  output: [{ id: "msg_teste", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: JSON.stringify(json), annotations: [] }] }],
 });
 
 describe("referências do pedido", () => {
@@ -273,8 +273,11 @@ describe("referências do pedido", () => {
       if (url.hostname !== "api.openai.com") return original(entrada, init);
       if (url.pathname.startsWith("/v1/images/")) return Response.json({ data: [{ b64_json: cena }] });
       // A conferência do texto da arte lê a headline certa, então nenhuma arte é refeita.
-      if (url.pathname === "/v1/responses" && String(init?.body).includes("texto_lido"))
-        return Response.json(lidoNaArte(HEADLINE));
+      if (url.pathname === "/v1/responses" && String(init?.body).includes("texto_lido")) return Response.json(respostaComJson({ textos: [HEADLINE] }));
+      if (url.pathname === "/v1/responses" && String(init?.body).includes('"name":"conceitos"')) {
+        const [variacao_1, variacao_2, variacao_3] = CONCEITOS_FALSOS;
+        return Response.json(respostaComJson({ variacao_1, variacao_2, variacao_3 }));
+      }
       throw new Error(`O teste tentou chamar a OpenAI de verdade: ${url.pathname}`);
     }) as typeof fetch);
     return {

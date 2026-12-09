@@ -3,7 +3,9 @@ import { custoDe } from "../precos";
 import { usoDaResposta, type Uso } from "../uso";
 import { generateArt, type Formato, type Qualidade } from "./generate";
 import { aplicarLogo } from "./logo";
-import { buildPrompt, type Brief, type ReferenciaParaGerar, type Visual } from "./pipeline";
+import type { Conceito } from "./conceito";
+import type { Brief, ReferenciaParaGerar } from "./pipeline";
+import { promptDoPost } from "./prompt";
 
 /** As duas qualidades que a equipe decide entre. */
 export const QUALIDADES = ["medium", "high"] as const satisfies readonly Qualidade[];
@@ -54,6 +56,14 @@ export const PEDIDOS_DE_EXEMPLO: readonly PedidoDeExemplo[] = [
   },
 ];
 
+/** O mesmo conceito para todo pedido: a comparação mede a qualidade do modelo, não a ideia do diretor de arte. */
+const CONCEITO_FIXO: Conceito = {
+  resumo: "",
+  cena: "One clear hero element that shows the subject, centred in the lower two thirds, soft directional light from the left, generous negative space above it.",
+  tipografia: "Headline in a bold geometric sans, left-aligned in the upper third; support line in a regular weight right below it.",
+  rotulos: [],
+};
+
 /** Um pedido e a âncora que as duas qualidades recebem. Sem âncora, o visual da casa. */
 export interface PedidoParaComparar {
   pedido: PedidoDeExemplo;
@@ -101,7 +111,7 @@ async function medir<T>(fn: () => Promise<T>): Promise<{ valor: T; consumo: Uso 
 }
 
 /**
- * Gera a mesma arte de cada pedido em medium e em high, pelo caminho do app (buildPrompt, generateArt, aplicarLogo),
+ * Gera a mesma arte de cada pedido em medium e em high, pelo caminho do app (promptDoPost, generateArt, aplicarLogo),
  * com o mesmo prompt e as mesmas referências nas duas. Uma chamada de cada vez, para o tempo e o `usage` serem de uma só.
  * `gerar` só muda nos testes.
  */
@@ -111,8 +121,7 @@ export async function compararQualidades(
 ): Promise<ParMedido[]> {
   const pares: ParMedido[] = [];
   for (const [i, { pedido, referencia, formato = "feed" }] of pedidos.entries()) {
-    const visual: Visual = referencia ? (referencia.origem === "biblioteca" ? { tipo: "referencia", leitura: referencia.leitura } : { tipo: "pedido" }) : { tipo: "casa" };
-    const prompt = buildPrompt({ formato, brief: pedido.brief, headline: pedido.headline, apoio: pedido.apoio, visual });
+    const prompt = promptDoPost({ formato, brief: pedido.brief, headline: pedido.headline, apoio: pedido.apoio, conceito: CONCEITO_FIXO, ancora: referencia, anexos: 0 });
     const referencias = referencia ? [referencia.imagem] : [];
 
     const medidos = {} as Record<QualidadeComparada, Medido>;

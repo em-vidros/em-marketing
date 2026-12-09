@@ -7,8 +7,8 @@ import type { Formato } from "./generate";
  * Gate visual da arte — a metade do checklist do capítulo 16 que `brand/validate.ts`
  * não alcança, porque aquele só lê texto.
  *
- * O modelo de imagem RECEBE a paleta e a regra 70/20/10 no prompt (NEGATIVOS_IA em
- * pipeline.ts). A F1 já provou que regra lida não é regra cumprida: a mesma lição
+ * O modelo de imagem RECEBE a paleta e a regra 70/20/10 no prompt (POLITICA_DA_MARCA em
+ * prompt.ts). A F1 já provou que regra lida não é regra cumprida: a mesma lição
  * que motivou validar a legenda em código vale para o pixel.
  *
  * O que dá para verificar por medição e o que não dá:
