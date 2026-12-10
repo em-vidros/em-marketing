@@ -63,8 +63,24 @@ Uma das três artes que um pedido gera para a pessoa escolher. Cada uma nasce de
 _Evite_: opção, versão
 
 **Conceito**:
-A ideia visual de uma variação, decidida antes da imagem: a metáfora, o elemento principal, a composição, a luz, o tratamento do texto e os elementos gráficos. A pessoa vê o conceito ao lado da arte e pode pedir outra parecida com ele.
+A ideia visual de uma variação, decidida antes da imagem: a metáfora, o elemento principal, a composição, a luz, a paleta, o tratamento do texto, os elementos gráficos e o lugar do logo. A pessoa vê o conceito ao lado da arte e pode pedir outra parecida com ele.
 _Evite_: prompt, ideia, direção
+
+**Texto da arte**:
+As palavras que o modelo pinta na arte de um post, escritas antes da imagem e iguais nas três variações: a headline, a linha de apoio e, quando o pedido traz mais informação, blocos como a chamada, a data, o corpo, a lista, o destaque e a nota. Cabem até 40 palavras, todo número sai do pedido, e a conferência lê a arte pronta contra essas palavras.
+_Evite_: copy, headline (para o texto todo)
+
+**Aviso**:
+Um post que conta ao cliente como as unidades vão funcionar: feriado, horário especial ou fechamento. O texto fala direto com o vidraceiro, em frases inteiras e na primeira pessoa do plural, como em "fecharemos nossas unidades de São Luís e Raposa às 11h", e a arte segue o molde do aviso.
+_Evite_: comunicado, informe
+
+**Molde do aviso**:
+As duas artes de aviso que o comercial aprovou e que guiam toda arte de aviso: fundo claro de vidro, logo grande no topo, a chamada "Comunicado", o título numa pílula teal, a data com o ícone de calendário e as unidades em cartões. Fica com o código, fora da Biblioteca. Uma referência que a pessoa marca ou cola passa na frente dele.
+_Evite_: template, modelo de aviso
+
+**Data comemorativa**:
+Um post de uma data de fora da empresa, como Páscoa, Natal, São João ou o aniversário de uma cidade. A arte pode trocar o teal pela paleta da data, e o logo continua nas cores oficiais. O aniversário da EM Vidros não conta e fica no teal.
+_Evite_: data especial, sazonal
 
 **Ajuste**:
 Uma mudança que a pessoa pede numa arte já escolhida, como trocar o título, e que altera só aquela arte, sem gerar três novas. A pessoa pede à IA ou faz no editor, como preferir.

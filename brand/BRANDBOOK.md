@@ -199,7 +199,13 @@ Abaixo de 120 px de largura, usar **só o símbolo**. O wordmark fecha e vira ma
 
 ## 3.7 Posição nas peças
 
-Instagram feed e story: **canto inferior direito**, discreto, na versão que garante contraste. Largura entre 12% e 16% da largura da peça. Nunca centralizado, nunca no topo, nunca com peso maior que o título.
+Instagram feed e story: o logo oficial entra por código, na versão que garante contraste, num de três lugares que o diretor de arte escolhe para cada variação (ADR 0004):
+
+- **canto inferior direito**, discreto, com largura entre 12% e 16% da largura da peça. É o padrão;
+- **centro da base**, nas composições simétricas, como as de data comemorativa;
+- **topo, centralizado e grande**, com cerca de 26% da largura da peça. É o lugar do logo no aviso.
+
+Fora do topo, o logo nunca pesa mais que o título.
 
 ---
 
@@ -245,6 +251,8 @@ Regra **70 / 20 / 10** por peça:
 - **10%** teal (accent)
 
 Peça majoritariamente teal é exceção institucional, não padrão. Se a arte parece "muito verde", ela está errada.
+
+A data comemorativa (Páscoa, Natal, São João, aniversário de uma cidade) pode trocar esta paleta pela da própria data, como a aquarela quente de uma Páscoa. O logo continua nas cores oficiais, e o aniversário da EM Vidros fica no teal (ADR 0004).
 
 ## 4.3 Contraste
 
