@@ -36,7 +36,7 @@ import { custoDe } from "../src/domain/precos";
 import { usoDaResposta } from "../src/domain/uso";
 import { MODELO_DE_IMAGEM, openai } from "../src/openai";
 import { iniciar } from "../src/server/iniciar";
-import { referenciasParaGerar } from "../src/v2/referencias";
+import { moldesDoAviso, referenciasParaGerar, type MOLDES_DO_AVISO } from "../src/v2/referencias";
 
 export const ARQUIVOS = {
   ancoras: "ancoras.json",
@@ -54,7 +54,12 @@ export const ARQUIVOS = {
 
 const NUMEROS = PEDIDOS_DO_DUELO.map((_, i) => numeroDoPedido(i));
 
-const AncorasSalvas = z.record(z.string(), z.array(z.object({ id: z.string(), arquivo: z.string(), leitura: z.string() })));
+const AncoraSalva = z.discriminatedUnion("origem", [
+  z.object({ origem: z.literal("biblioteca"), id: z.string(), arquivo: z.string(), leitura: z.string() }),
+  z.object({ origem: z.literal("molde"), caminho: z.string(), leitura: z.string() }),
+]);
+
+const AncorasSalvas = z.record(z.string(), z.array(AncoraSalva));
 type AncorasSalvas = z.infer<typeof AncorasSalvas>;
 
 const ChaveSalva = z.object({ semente: z.number().int(), nosso: z.record(z.string(), z.enum(["A", "B"])) });
@@ -145,7 +150,10 @@ async function abrirLocal() {
   return iniciar();
 }
 
-/** Passo 1. As âncoras que o app daria a cada pedido, salvas como arquivo, e o roteiro do ChatGPT. Âncora salva fica. */
+/**
+ * Passo 1. As âncoras que o app daria a cada pedido, salvas como arquivo, e o roteiro do ChatGPT com os pedidos que ainda
+ * não têm a imagem dele. O aviso ancora só no molde dele. Âncora salva fica.
+ */
 export async function preparar(pasta: string) {
   const { estudio } = await abrirLocal();
   await mkdir(join(pasta, "ancoras"), { recursive: true });
@@ -161,10 +169,10 @@ export async function preparar(pasta: string) {
       continue;
     }
 
-    const referencias = await referenciasParaGerar(estudio, { pilar: pedido.brief.pilar });
-    const daBiblioteca = referencias.flatMap((r) => (r.origem === "biblioteca" ? [r] : []));
-    for (const [j, r] of daBiblioteca.entries()) await gravar(join(pasta, ARQUIVOS.ancora(numero, j)), r.imagem);
-    ancoras[numero] = daBiblioteca.map(({ id, arquivo, leitura }) => ({ id, arquivo, leitura }));
+    const referencias = pedido.molde ? [await moldeParaGerar(pedido.molde)] : await referenciasParaGerar(estudio, { pilar: pedido.brief.pilar });
+    const salvaveis = referencias.flatMap((r) => (r.origem === "pedido" ? [] : [r]));
+    for (const [j, r] of salvaveis.entries()) await gravar(join(pasta, ARQUIVOS.ancora(numero, j)), r.imagem);
+    ancoras[numero] = salvaveis.map(({ imagem: _, ...ancora }) => ancora);
   }
 
   const itens = NUMEROS.map((numero, i) => ({
@@ -172,12 +180,19 @@ export async function preparar(pasta: string) {
     pedido: PEDIDOS_DO_DUELO[i]!,
     ancora: ancoras[numero]?.length ? ARQUIVOS.ancora(numero, 0) : null,
     salvarComo: ARQUIVOS.chatgpt(numero),
-  }));
+  })).filter((item) => !existsSync(join(pasta, item.salvarComo)));
   await gravarJson(join(pasta, ARQUIVOS.ancoras), ancoras);
   await gravar(join(pasta, ARQUIVOS.roteiro), roteiroDoChatgpt(itens));
 
-  console.log(`${itens.length} pedidos prontos em ${pasta}. Roteiro do ChatGPT: ${join(pasta, ARQUIVOS.roteiro)}`);
+  console.log(`${NUMEROS.length} pedidos prontos em ${pasta}. Roteiro do ChatGPT, com os ${itens.length} que faltam: ${join(pasta, ARQUIVOS.roteiro)}`);
   for (const item of itens) console.log(`${item.numero} ${item.pedido.titulo}: ${item.ancora ?? "sem âncora, visual da casa"}`);
+}
+
+async function moldeParaGerar(caminho: (typeof MOLDES_DO_AVISO)[number]): Promise<ReferenciaParaGerar> {
+  const molde = (await moldesDoAviso()).find((m) => m.origem === "molde" && m.caminho === caminho);
+  if (!molde) throw new Error(`${caminho} não é um molde do aviso.`);
+
+  return molde;
 }
 
 /** Passo 2. A variação 1 de cada pedido pelo caminho do app, dentro do teto. */
@@ -233,9 +248,7 @@ function recusaDoTeto(erro: unknown): string {
 
 async function gerarUm(o: { pasta: string; numero: string; ancoras: AncorasSalvas[string]; qualidade: Qualidade; arquivoDeCustos: string }) {
   const pedido = PEDIDOS_DO_DUELO[NUMEROS.indexOf(o.numero)]!;
-  const referencias: ReferenciaParaGerar[] = await Promise.all(
-    o.ancoras.map(async (a, i) => ({ origem: "biblioteca" as const, ...a, imagem: await Bun.file(join(o.pasta, ARQUIVOS.ancora(o.numero, i))).bytes() })),
-  );
+  const referencias: ReferenciaParaGerar[] = await Promise.all(o.ancoras.map(async (a, i) => ({ ...a, imagem: await Bun.file(join(o.pasta, ARQUIVOS.ancora(o.numero, i))).bytes() })));
   const pedidoDeArtes: PedidoDeArtes = { brief: pedido.brief, formato: "feed", headline: pedido.headline, apoio: pedido.apoio, blocos: pedido.blocos ?? [], referencias, anexos: [] };
   const antes = custoAcumulado(await lerCustos(o.arquivoDeCustos));
   const inicio = performance.now();
