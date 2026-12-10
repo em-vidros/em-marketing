@@ -8,7 +8,9 @@ import { executar } from ".";
 import { montarBrief } from "./brief";
 import { definirHeadline, escreverLegenda } from "../domain/caption";
 import { postDaConversa, type EtapaPost } from "./post";
-import type { ProgressoDoPost } from "./produzir";
+import type { Brief, ReferenciaParaGerar } from "../domain/art/pipeline";
+import type { ReferenciasDoTurno } from "./pedido";
+import { ancorasDoPost, type ProgressoDoPost } from "./produzir";
 
 type Chunk = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>["stream"] extends ReadableStream<infer C> ? C : never;
 
@@ -165,5 +167,24 @@ describe("cache de prompt", () => {
     expect(comum("legenda")).toContain("Responda SÓ a legenda.");
     expect(comum("legenda")).toContain("\n\nBrief: {");
     expect(new Set(rede.chamadas.map((c) => c.corpo.prompt_cache_key))).toEqual(new Set(["em-vidros-brief", "em-vidros-headline", "em-vidros-legenda"]));
+  });
+});
+
+describe("âncoras do aviso", () => {
+  const daBiblioteca = (id: string): ReferenciaParaGerar => ({ origem: "biblioteca", id, arquivo: `${id}.jpg`, leitura: id, imagem: new Uint8Array([1]) });
+  const turnoCom = (escolhidas: ReferenciaParaGerar[]): ReferenciasDoTurno => ({
+    coladas: [],
+    carregar: async () => [...escolhidas, daBiblioteca("rotacao")],
+    escolhidas: async () => escolhidas,
+    usar: () => {},
+  });
+  const origens = (ancoras: ReferenciaParaGerar[]) => ancoras.map((a) => ("caminho" in a ? a.caminho : a.arquivo.replace(".jpg", "")));
+  const brief = (ocasiao?: Brief["ocasiao"]): Brief => ({ pilar: "MARCA", tema: "Feriado", ocasiao });
+
+  test("o aviso usa a escolha da pessoa e depois o molde, nunca a rotação da Biblioteca; o post comum segue a rotação", async () => {
+    expect(origens(await ancorasDoPost(turnoCom([]), brief("aviso")))).toEqual(["brand/referencias-posts/aviso/01.jpg", "brand/referencias-posts/aviso/02.jpg"]);
+    expect(origens(await ancorasDoPost(turnoCom([daBiblioteca("marcada")]), brief("aviso")))).toEqual(["marcada", "brand/referencias-posts/aviso/01.jpg", "brand/referencias-posts/aviso/02.jpg"]);
+    expect(origens(await ancorasDoPost(turnoCom(["a", "b", "c"].map(daBiblioteca)), brief("aviso")))).toEqual(["a", "b", "c"]);
+    expect(origens(await ancorasDoPost(turnoCom([]), brief()))).toEqual(["rotacao"]);
   });
 });

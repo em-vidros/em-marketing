@@ -174,6 +174,9 @@ function papeisDasImagens(ancora: Ancora | undefined, anexos: number, paleta: Pa
       ? ""
       : `\n${intervalo(primeiraExtra, primeiraExtra + anexos - 1)}: sent by the client in the chat. Use each one for what it shows (a subject or a detail), never as a reason to drop the visual language.`;
   if (!ancora) return `${VISUAL_DA_CASA[paleta]}${extras}`;
+  if (ancora.origem === "molde") {
+    return `Image 1: the EM Vidros notice template the commercial team approved. Follow its layout system: the light glass background, the large empty logo area at the top, the spaced kicker between two rules, the title pill, the date with the calendar icon, the cards and the final note. Rearrange the blocks for this text, never copy its words. The template's own note: ${ancora.leitura}${extras}`;
+  }
 
   const nota = ancora.origem === "biblioteca" ? ` The EM Vidros team's note on it: ${ancora.leitura}` : " The client attached it to this request to show the look they want.";
   const cor = paleta === "ocasiao" ? "The occasion's palette described in the SCENE replaces its colours." : "Match its colour family.";

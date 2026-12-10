@@ -56,7 +56,7 @@ describe("criar_convite", () => {
 describe("criar_aniversario", () => {
   const referencias = (coladas: string[]): ReferenciasDoTurno & { usadas: unknown[] } => {
     const usadas: unknown[] = [];
-    return { coladas, usadas, carregar: async () => [], usar: (a) => void usadas.push(...a) };
+    return { coladas, usadas, carregar: async () => [], escolhidas: async () => [], usar: (a) => void usadas.push(...a) };
   };
 
   test("a foto colada no pedido vira o círculo da arte e deixa de valer como referência de estilo", async () => {

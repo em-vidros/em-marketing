@@ -1,10 +1,11 @@
 import sharp from "sharp";
 import { emOrdem, guardarImagens, idDaImagem, urlDaMidia } from "../db";
-import { generate3Arts, type ArtVariant, type Brief, type Pilar, type ReferenciaParaGerar } from "../domain/art/pipeline";
+import { generate3Arts, type ArtVariant, type Brief, type ReferenciaParaGerar } from "../domain/art/pipeline";
 import { temErro, type Problema } from "../domain/brand/validate";
 import { definirHeadline, escreverLegenda } from "../domain/caption";
 import { buscarFotos } from "../domain/fotos";
 import { PIXELS_MAXIMOS } from "../v2/arquivos";
+import { moldesDoAviso } from "../v2/referencias";
 import { montarBrief } from "./brief";
 import type { ReferenciasDoTurno } from "./pedido";
 import { criarPost, gravarPost, transicionar, type Arte, type EtapaPost, type Evento, type Formato, type Headline } from "./post";
@@ -33,14 +34,24 @@ export async function baixarImagens(urls: readonly string[]): Promise<{ imagens:
 
 export const AVISO_DE_LINKS = "Estes links não eram imagens e ficaram de fora. Peça ao usuário o link direto da imagem ou que suba na Biblioteca.";
 
-/** Sem a Biblioteca, as artes saem no visual padrão da casa em vez de falhar. */
-export async function referenciasOuNenhuma(referencias: ReferenciasDoTurno | undefined, pilar: Pilar): Promise<ReferenciaParaGerar[]> {
-  if (!referencias) return [];
-  return referencias.carregar(pilar).catch((erro: unknown) => {
+/**
+ * As âncoras de um post, na ordem das variações. Num aviso, as que a pessoa escolheu e depois o molde do aviso, nunca a
+ * rotação da Biblioteca (ADR 0004). Sem a Biblioteca, as artes saem no visual padrão da casa em vez de falhar.
+ */
+export async function ancorasDoPost(referencias: ReferenciasDoTurno | undefined, brief: Brief): Promise<ReferenciaParaGerar[]> {
+  if (brief.ocasiao === "aviso") {
+    const [escolhidas, moldes] = await Promise.all([semFalhar(referencias?.escolhidas(brief.pilar)), moldesDoAviso()]);
+    return [...escolhidas, ...moldes].slice(0, Math.max(3, escolhidas.length));
+  }
+
+  return semFalhar(referencias?.carregar(brief.pilar));
+}
+
+const semFalhar = async (carga: Promise<ReferenciaParaGerar[]> | undefined): Promise<ReferenciaParaGerar[]> =>
+  (await carga?.catch((erro: unknown) => {
     console.error("geração de artes: as artes saem sem referência porque a Biblioteca não respondeu", erro);
     return [];
-  });
-}
+  })) ?? [];
 
 export const artePublica = async (a: Arte) => ({
   variante: a.variant,
@@ -173,7 +184,7 @@ export async function* produzirPost(
   // "ambos": feed primeiro; a versão stories sai do conceito escolhido, por derivar_story.
   const alvo = formato === "ambos" ? "feed" : formato;
   // Até 3 âncoras, uma por variação; o que a pessoa escolheu além disso vai junto nas 3, como os links colados.
-  const [carregadas, baixadas] = await Promise.all([referenciasOuNenhuma(referencias, brief.pilar), baixarImagens(imagens)]);
+  const [carregadas, baixadas] = await Promise.all([ancorasDoPost(referencias, brief), baixarImagens(imagens)]);
   const anexos = [...carregadas.slice(3).map((r) => r.imagem), ...baixadas.imagens];
   if (baixadas.recusadas.length) {
     progresso.imagensRecusadas = baixadas.recusadas;

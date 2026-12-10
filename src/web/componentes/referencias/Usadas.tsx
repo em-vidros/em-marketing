@@ -14,10 +14,13 @@ interface ComAncora {
   ancora?: Ancora | null;
 }
 
+/** O molde do aviso fica com o código, sem arquivo para abrir: a célula só diz que a variação saiu dele. */
+type AncoraComArquivo = Exclude<Ancora, { origem: "molde" }>;
+
 /** De onde a imagem aberta cresce e para onde volta ao fechar. */
 interface Aberta {
   variante: number;
-  ancora: Ancora;
+  ancora: AncoraComArquivo;
   origem: { x: number; y: number; escala: number };
   /** A célula que abriu: o foco volta para ela. */
   celula: HTMLButtonElement | null;
@@ -38,7 +41,7 @@ export function ReferenciasUsadas({ artes }: { artes: readonly ComAncora[] }) {
   const titulo = useId();
   if (!artes.some((a) => "ancora" in a)) return null;
 
-  function abrir(variante: number, ancora: Ancora) {
+  function abrir(variante: number, ancora: AncoraComArquivo) {
     const celula = origens.current.get(variante) ?? null;
     const r = celula?.querySelector("img")?.getBoundingClientRect();
     const origem = r ? { x: r.left + r.width / 2 - innerWidth / 2, y: r.top + r.height / 2 - innerHeight / 2, escala: r.width / largura() } : { x: 0, y: 0, escala: 0.9 };
@@ -52,31 +55,36 @@ export function ReferenciasUsadas({ artes }: { artes: readonly ComAncora[] }) {
         Referências usadas
       </h3>
       <ul className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        {artes.map((a) => (
-          <li key={a.variante} className="@container min-w-0">
-            {a.ancora ? (
-              <button
-                ref={(b) => void (b ? origens.current.set(a.variante, b) : origens.current.delete(a.variante))}
-                type="button"
-                onClick={() => abrir(a.variante, a.ancora!)}
-                aria-label={`Variação ${a.variante}: ${a.ancora.origem === "biblioteca" ? a.ancora.leitura : "imagem deste pedido"}. Abrir a referência`}
-                className="pressiona -m-1 flex w-[calc(100%+8px)] min-w-0 cursor-pointer items-center gap-2 rounded-[12px] p-1 text-left hover:bg-preenchimento @max-[7rem]:flex-col @max-[7rem]:items-start @max-[7rem]:gap-1.5"
-              >
-                <Miniatura src={apiImagensDoPedido.url(a.ancora.arquivo)} tamanho={desktop ? 36 : 28} />
-                <Rotulo variante={a.variante} leitura={desktop ? (a.ancora.origem === "biblioteca" ? a.ancora.leitura : "Imagem deste pedido") : null} />
-              </button>
-            ) : (
-              <div className="-m-1 flex min-w-0 items-center gap-2 p-1 @max-[7rem]:flex-col @max-[7rem]:items-start @max-[7rem]:gap-1.5">
-                {/* Entre 7 e 8 rem a célula não cabe o quadrado e o "Sem referência" lado a lado: o quadrado sai, e a falta da imagem já diz. */}
-                <span aria-hidden="true" className={`flex-none rounded-miniatura bg-preenchimento @min-[7rem]:@max-[8rem]:hidden ${desktop ? "size-9" : "size-7"}`} />
-                <span className="flex min-w-0 flex-col items-start">
-                  <span className="text-legenda font-semibold whitespace-nowrap text-tinta">Variação {a.variante}</span>
-                  <span className="mt-0.5 rounded-full bg-preenchimento px-1.5 text-legenda-2/[18px] whitespace-nowrap text-tinta-2">Sem referência</span>
-                </span>
-              </div>
-            )}
-          </li>
-        ))}
+        {artes.map((a) => {
+          const ancora = a.ancora && a.ancora.origem !== "molde" ? a.ancora : null;
+          return (
+            <li key={a.variante} className="@container min-w-0">
+              {ancora ? (
+                <button
+                  ref={(b) => void (b ? origens.current.set(a.variante, b) : origens.current.delete(a.variante))}
+                  type="button"
+                  onClick={() => abrir(a.variante, ancora)}
+                  aria-label={`Variação ${a.variante}: ${ancora.origem === "biblioteca" ? ancora.leitura : "imagem deste pedido"}. Abrir a referência`}
+                  className="pressiona -m-1 flex w-[calc(100%+8px)] min-w-0 cursor-pointer items-center gap-2 rounded-[12px] p-1 text-left hover:bg-preenchimento @max-[7rem]:flex-col @max-[7rem]:items-start @max-[7rem]:gap-1.5"
+                >
+                  <Miniatura src={apiImagensDoPedido.url(ancora.arquivo)} tamanho={desktop ? 36 : 28} />
+                  <Rotulo variante={a.variante} leitura={desktop ? (ancora.origem === "biblioteca" ? ancora.leitura : "Imagem deste pedido") : null} />
+                </button>
+              ) : (
+                <div className="-m-1 flex min-w-0 items-center gap-2 p-1 @max-[7rem]:flex-col @max-[7rem]:items-start @max-[7rem]:gap-1.5">
+                  {/* Entre 7 e 8 rem a célula não cabe o quadrado e o "Sem referência" lado a lado: o quadrado sai, e a falta da imagem já diz. */}
+                  <span aria-hidden="true" className={`flex-none rounded-miniatura bg-preenchimento @min-[7rem]:@max-[8rem]:hidden ${desktop ? "size-9" : "size-7"}`} />
+                  <span className="flex min-w-0 flex-col items-start">
+                    <span className="text-legenda font-semibold whitespace-nowrap text-tinta">Variação {a.variante}</span>
+                    <span className="mt-0.5 rounded-full bg-preenchimento px-1.5 text-legenda-2/[18px] whitespace-nowrap text-tinta-2">
+                      {a.ancora ? "Molde do aviso" : "Sem referência"}
+                    </span>
+                  </span>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <Visor aberta={aberta} aberto={aberto} fechar={() => setAberto(false)} desktop={desktop} />
     </section>

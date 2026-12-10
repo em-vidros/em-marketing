@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { emOrdem, idDaImagem, urlDaMidia } from "../../db";
 import { definirHeadline, escreverLegenda } from "../../domain/caption";
-import { deriveStory, generate3Arts, PILARES, type Brief } from "../../domain/art/pipeline";
+import { deriveStory, generate3Arts, OCASIOES, PILARES, type Brief } from "../../domain/art/pipeline";
 import { temErro } from "../../domain/brand/validate";
 import { montarBrief, PUBLICOS } from "../../domain/publico";
 import { buscarFotos, pegarFoto, prepararFoto } from "../../domain/fotos";
@@ -29,7 +29,7 @@ import { agendarPecaPronta, agendarPost, pecaProntaParaPublicar } from "../fila"
 import { banco, q } from "../../v2/banco";
 import { fotoPublica } from "./fotos";
 import type { ReferenciasDoTurno } from "../pedido";
-import { artePublica, AVISO_DE_LINKS, baixarImagens, produzirPost, referenciasOuNenhuma, type ProgressoDoPost } from "../produzir";
+import { ancorasDoPost, artePublica, AVISO_DE_LINKS, baixarImagens, produzirPost, type ProgressoDoPost } from "../produzir";
 
 const formato = z.enum(["feed", "stories", "ambos"]);
 
@@ -91,6 +91,10 @@ export function toolsDePost(conversaId: string, referencias?: ReferenciasDoTurno
         tema: z.string(),
         angulo: z.string().optional(),
         data: z.string().optional(),
+        ocasiao: z
+          .enum(OCASIOES)
+          .optional()
+          .describe("aviso: o post conta como as unidades vão funcionar. data-comemorativa: data de fora da empresa, como Páscoa ou o aniversário de uma cidade. Omita nos outros casos."),
         precisa_foto_real: z
           .boolean()
           .describe("§8.2, true se a peça representa produto, obra, fábrica, maquinário ou pessoas da EM Vidros"),
@@ -150,7 +154,7 @@ export function toolsDePost(conversaId: string, referencias?: ReferenciasDoTurno
         // "ambos": feed primeiro, o stories sai depois por derivar_story (PRD US-2).
         const alvo = p.formato === "ambos" ? "feed" : p.formato;
         // Até 3 âncoras, uma por variação; o que a pessoa escolheu além disso vai junto nas 3, como os links colados.
-        const carregadas = await referenciasOuNenhuma(referencias, p.brief.pilar);
+        const carregadas = await ancorasDoPost(referencias, p.brief);
         const baixadas = imagens?.length ? await baixarImagens(imagens) : { imagens: [], recusadas: [] };
         const anexos = [...carregadas.slice(3).map((r) => r.imagem), ...baixadas.imagens];
 

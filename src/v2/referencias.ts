@@ -17,7 +17,12 @@ export interface EscolhaDoPedido {
  * Lê as âncoras de uma geração de post: a escolha da pessoa primeiro, depois a rotação, até `n` (3 por padrão).
  * A tool gerar_3_artes recebe isto de fora, e os testes trocam.
  */
-export type CarregarReferencias = (o: { pilar: Pilar; escolha?: EscolhaDoPedido; n?: number }) => Promise<ReferenciaParaGerar[]>;
+export type CarregarReferencias = (o: { pilar: Pilar; escolha?: EscolhaDoPedido; n?: number }) => Promise<DaBibliotecaOuDoPedido[]>;
+
+/** As âncoras que a Biblioteca e o pedido dão. O molde do aviso não sai daqui. */
+export type DaBibliotecaOuDoPedido = Exclude<ReferenciaParaGerar, { origem: "molde" }>;
+
+type AncoraDaFila = Exclude<Ancora, { origem: "molde" }>;
 
 /** O criada_por das referências que vieram dos posts reais da @emvidros, e não de alguém da equipe. */
 export const CRIADA_PELA_CASA = "casa";
@@ -108,20 +113,20 @@ type Ativa = Pick<Referencia, "id" | "pilares" | "criadaEm" | "criadaPor">;
 export async function referenciasParaGerar(
   { banco, arquivos }: { banco: Banco; arquivos: Arquivos },
   o: { pilar: Pilar; escolha?: EscolhaDoPedido; n?: number },
-): Promise<ReferenciaParaGerar[]> {
+): Promise<DaBibliotecaOuDoPedido[]> {
   const n = o.n ?? 3;
   const marcadas = o.escolha?.marcadas ?? [];
   const ativas = await listarReferencias(banco);
   const fila = escolherReferencias({ ativas, recentes: await referenciasDasUltimasGeracoes(), marcadas, pilar: o.pilar });
-  const daBiblioteca = (r: Referencia): Ancora => ({ origem: "biblioteca", id: r.id, arquivo: r.arquivo, leitura: r.leitura });
+  const daBiblioteca = (r: Referencia): AncoraDaFila => ({ origem: "biblioteca", id: r.id, arquivo: r.arquivo, leitura: r.leitura });
   const escolhidas = fila.filter((r) => marcadas.includes(r.id)).length;
-  const candidatas: Ancora[] = [
+  const candidatas: AncoraDaFila[] = [
     ...fila.slice(0, escolhidas).map(daBiblioteca),
-    ...(o.escolha?.coladas ?? []).map((arquivo): Ancora => ({ origem: "pedido", arquivo })),
+    ...(o.escolha?.coladas ?? []).map((arquivo): AncoraDaFila => ({ origem: "pedido", arquivo })),
     ...fila.slice(escolhidas).map(daBiblioteca),
   ];
 
-  const carregadas: ReferenciaParaGerar[] = [];
+  const carregadas: DaBibliotecaOuDoPedido[] = [];
   for (const ancora of candidatas) {
     if (carregadas.length === n) break;
     const carregada = await ancoraParaGerar(arquivos, ancora);
@@ -131,14 +136,48 @@ export async function referenciasParaGerar(
 }
 
 /** A âncora com a imagem em JPEG de até 1024 px, ou null quando o arquivo sumiu ou não abre. */
-export async function ancoraParaGerar(arquivos: Arquivos, ancora: Ancora): Promise<ReferenciaParaGerar | null> {
+export async function ancoraParaGerar<A extends Ancora>(arquivos: Arquivos, ancora: A): Promise<(A & { imagem: Uint8Array }) | null> {
   try {
-    const bytes = await arquivos.ler(ancora.arquivo);
-    if (!bytes) throw new Error(`arquivo ${ancora.arquivo} não existe`);
+    const bytes = await bytesDaAncora(arquivos, ancora);
     return { ...ancora, imagem: await comoJpeg(bytes) };
   } catch (erro) {
-    console.error(`ancoraParaGerar: ${ancora.origem === "biblioteca" ? `a referência ${ancora.id}` : `a imagem ${ancora.arquivo}`} ficou de fora`, erro);
+    console.error(`ancoraParaGerar: ${nomeDaAncora(ancora)} ficou de fora`, erro);
     return null;
+  }
+}
+
+/** GLOSSARY, Molde do aviso: as duas artes que o comercial aprovou, na ordem em que as variações as usam. */
+export const MOLDES_DO_AVISO = ["brand/referencias-posts/aviso/01.jpg", "brand/referencias-posts/aviso/02.jpg"] as const;
+
+const LEITURA_DO_MOLDE =
+  "Molde do aviso da EM Vidros, aprovado pelo comercial. Fundo claro de vidro, com placas teal translúcidas nas bordas. No topo, uma área grande e vazia, onde o logo oficial entra depois. Abaixo, a palavra Comunicado em caixa alta espaçada entre dois fios, o título numa pílula teal com letra branca, a data grande ao lado de um ícone de calendário, a lista de unidades num cartão claro, a exceção numa faixa teal escura e a nota final num cartão com ícone de check. Sans geométrica bold, tudo centralizado, hierarquia clara.";
+
+export const moldeDoAviso = (caminho: (typeof MOLDES_DO_AVISO)[number]): Ancora => ({ origem: "molde", caminho, leitura: LEITURA_DO_MOLDE });
+
+/** Os moldes do aviso prontos para o modelo de imagem, no mesmo JPEG das outras âncoras. */
+export const moldesDoAviso = (): Promise<ReferenciaParaGerar[]> =>
+  Promise.all(MOLDES_DO_AVISO.map(async (caminho) => ({ ...moldeDoAviso(caminho), imagem: await comoJpeg(await Bun.file(caminho).bytes()) })));
+
+async function bytesDaAncora(arquivos: Arquivos, ancora: Ancora): Promise<Uint8Array> {
+  if (ancora.origem === "molde") {
+    // O caminho vem de posts.arts: só um molde conhecido é lido do disco.
+    if (!(MOLDES_DO_AVISO as readonly string[]).includes(ancora.caminho)) throw new Error(`${ancora.caminho} não é um molde do aviso`);
+    return Bun.file(ancora.caminho).bytes();
+  }
+  const bytes = await arquivos.ler(ancora.arquivo);
+  if (!bytes) throw new Error(`arquivo ${ancora.arquivo} não existe`);
+
+  return bytes;
+}
+
+function nomeDaAncora(ancora: Ancora): string {
+  switch (ancora.origem) {
+    case "biblioteca":
+      return `a referência ${ancora.id}`;
+    case "pedido":
+      return `a imagem ${ancora.arquivo}`;
+    case "molde":
+      return `o molde ${ancora.caminho}`;
   }
 }
 

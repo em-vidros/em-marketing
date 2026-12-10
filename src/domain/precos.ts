@@ -32,7 +32,14 @@ const PRECOS: Record<string, Preco> = {
   },
 };
 
-/** O que uma chamada consumiu. `entrada` é o total, e já inclui o cache e os tokens de imagem. */
+/**
+ * US$ por chamada da pesquisa na web da Responses API, cobrada além dos tokens: US$ 10 por mil chamadas da ferramenta
+ * web_search. Conferido em 9/12/2026 em developers.openai.com/api/docs/pricing. Os tokens do conteúdo achado vêm no
+ * `usage` da resposta e pagam a tarifa do modelo.
+ */
+export const PRECO_DA_BUSCA_NA_WEB = 0.01;
+
+/** O que uma chamada consumiu. `entrada` é o total, e já inclui o cache e os tokens de imagem. `buscas` conta as pesquisas na web. */
 export interface Consumo {
   modelo: string;
   entrada: number;
@@ -40,6 +47,7 @@ export interface Consumo {
   cacheLido?: number;
   cacheEscrito?: number;
   entradaImagem?: number;
+  buscas?: number;
 }
 
 /** US$ de uma chamada, ou null quando o modelo não está na tabela. */
@@ -52,5 +60,6 @@ export function custoDe(c: Consumo): number | null {
   const imagem = t.entradaImagem === undefined ? 0 : (c.entradaImagem ?? 0);
   const texto = Math.max(0, c.entrada - cacheLido - cacheEscrito - imagem);
   const tokens = texto * t.entrada + cacheLido * t.cacheLido + cacheEscrito * t.cacheEscrito + imagem * (t.entradaImagem ?? 0) + c.saida * t.saida;
-  return tokens / 1_000_000;
+
+  return tokens / 1_000_000 + (c.buscas ?? 0) * PRECO_DA_BUSCA_NA_WEB;
 }

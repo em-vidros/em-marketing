@@ -12,7 +12,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { executar, type ResolverModelo } from "../agent";
-import { chegouAoModelo, escolhaDoCliente, escolhaPendente, marcarUsada, notaDaEscolha, reabrirEscolhas, type ReferenciasDoTurno } from "../agent/pedido";
+import { chegouAoModelo, escolhaDoCliente, escolhaPendente, marcarUsada, notaDaEscolha, reabrirEscolhas, soAsEscolhidas, type ReferenciasDoTurno } from "../agent/pedido";
 import type { Estudio } from "../v2/artes";
 import type { CarregarReferencias } from "../v2/referencias";
 import { configDoBot, situacaoDoBot } from "../agent/config";
@@ -151,6 +151,7 @@ export function rotaDeChat({ resolverModelo, segredoAprovacao, carregarReferenci
       const referencias: ReferenciasDoTurno | undefined = carregarReferencias && {
         coladas: pendente?.escolha.coladas ?? [],
         carregar: (pilar) => carregarReferencias({ pilar, escolha: pendente?.escolha, n: Math.max(3, escolhidas) }),
+        escolhidas: async (pilar) => (pendente ? soAsEscolhidas(pendente.escolha, await carregarReferencias({ pilar, escolha: pendente.escolha, n: escolhidas })) : []),
         usar: (carregadas) => void (usada ||= !!pendente && chegouAoModelo(pendente.escolha, carregadas)),
       };
       const result = await executar(conversa.botId, conversa.id, await convertToModelMessages(historico, { convertDataPart: notaDaEscolha }), {

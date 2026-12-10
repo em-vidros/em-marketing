@@ -27,6 +27,7 @@ export async function registrarUso(u: Uso, conversa: string | null = conversaAtu
 interface CorpoDaOpenAI {
   model?: string;
   data?: unknown[];
+  output?: { type?: string }[];
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
@@ -49,6 +50,7 @@ export function usoDaResposta(origem: string, url: string, corpo: CorpoDaOpenAI,
     cacheLido: u?.input_tokens_details?.cached_tokens ?? u?.prompt_tokens_details?.cached_tokens ?? 0,
     entradaImagem: u?.input_tokens_details?.image_tokens ?? 0,
     imagens: ehImagem ? (corpo.data?.length ?? 0) : 0,
+    buscas: corpo.output?.filter((item) => item.type === "web_search_call").length ?? 0,
   };
 }
 

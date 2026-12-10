@@ -19,6 +19,7 @@ export const BRIEF_FALSO = {
   angulo: "quebra segura",
   data: null,
   publico: null,
+  ocasiao: null,
   precisa_foto_real: false,
   formato: "feed",
   direcao: null,

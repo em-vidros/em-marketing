@@ -45,10 +45,14 @@ export interface TextoDaArte {
 }
 
 /**
- * A imagem que guiou uma variação: uma referência da Biblioteca, com a leitura da equipe, ou uma imagem que a
- * pessoa colou no pedido, que ninguém leu. `arquivo` é a chave em /api/arquivos.
+ * A imagem que guiou uma variação: uma referência da Biblioteca, com a leitura da equipe, uma imagem que a pessoa colou
+ * no pedido, que ninguém leu, ou o molde do aviso, que fica com o código. `arquivo` é a chave em /api/arquivos;
+ * `caminho` é o arquivo do molde no repositório, em brand/referencias-posts/aviso.
  */
-export type Ancora = { origem: "biblioteca"; id: string; arquivo: string; leitura: string } | { origem: "pedido"; arquivo: string };
+export type Ancora =
+  | { origem: "biblioteca"; id: string; arquivo: string; leitura: string }
+  | { origem: "pedido"; arquivo: string }
+  | { origem: "molde"; caminho: string; leitura: string };
 
 /** Uma âncora pronta para o modelo de imagem, com a própria imagem em JPEG. */
 export type ReferenciaParaGerar = Ancora & { imagem: Uint8Array };
@@ -212,5 +216,13 @@ const comLembrete =
   (lembrete?: string) =>
     ia.gerar(lembrete ? { ...pedido, prompt: `${pedido.prompt}\n\n${lembrete}` } : pedido);
 
-const semImagem = (r: ReferenciaParaGerar): Ancora =>
-  r.origem === "biblioteca" ? { origem: r.origem, id: r.id, arquivo: r.arquivo, leitura: r.leitura } : { origem: r.origem, arquivo: r.arquivo };
+function semImagem(r: ReferenciaParaGerar): Ancora {
+  switch (r.origem) {
+    case "biblioteca":
+      return { origem: r.origem, id: r.id, arquivo: r.arquivo, leitura: r.leitura };
+    case "pedido":
+      return { origem: r.origem, arquivo: r.arquivo };
+    case "molde":
+      return { origem: r.origem, caminho: r.caminho, leitura: r.leitura };
+  }
+}

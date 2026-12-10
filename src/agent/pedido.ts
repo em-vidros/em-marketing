@@ -93,14 +93,30 @@ export function notaDaEscolha(p: { type: `data-${string}`; data: unknown }) {
   return { type: "text" as const, text: `[A pessoa mandou com este pedido ${partes.join(" e ")}. ${destino}]` };
 }
 
+/** A âncora veio do que a pessoa marcou ou colou, e não da rotação da Biblioteca nem do molde. */
+function daEscolha(escolha: EscolhaDoPedido, a: Ancora): boolean {
+  switch (a.origem) {
+    case "biblioteca":
+      return escolha.marcadas.includes(a.id);
+    case "pedido":
+      return escolha.coladas.includes(a.arquivo);
+    case "molde":
+      return false;
+  }
+}
+
 /** A geração usou a escolha quando ao menos uma imagem dela chegou ao modelo. Uma que não abriu não conta. */
-export const chegouAoModelo = (escolha: EscolhaDoPedido, carregadas: readonly Ancora[]) =>
-  carregadas.some((a) => (a.origem === "pedido" ? escolha.coladas.includes(a.arquivo) : escolha.marcadas.includes(a.id)));
+export const chegouAoModelo = (escolha: EscolhaDoPedido, carregadas: readonly Ancora[]) => carregadas.some((a) => daEscolha(escolha, a));
+
+/** Só as âncoras que a pessoa marcou ou colou, sem as que a rotação da Biblioteca pôs no lugar de uma que não abriu. */
+export const soAsEscolhidas = <A extends Ancora>(escolha: EscolhaDoPedido, carregadas: readonly A[]) => carregadas.filter((a) => daEscolha(escolha, a));
 
 /** As âncoras que a geração deste turno usa e o aviso de que gerou com elas. As delegações do turno recebem as mesmas. */
 export interface ReferenciasDoTurno {
   /** As chaves das imagens coladas que esta geração ainda pode usar. A de aniversário usa a primeira como foto da pessoa. */
   coladas: readonly string[];
   carregar: (pilar: Pilar) => Promise<ReferenciaParaGerar[]>;
+  /** Só as que a pessoa marcou ou colou, sem a rotação da Biblioteca. É a fila de um aviso, que completa com o molde. */
+  escolhidas: (pilar: Pilar) => Promise<ReferenciaParaGerar[]>;
   usar: (carregadas: readonly Ancora[]) => void;
 }
