@@ -74,7 +74,7 @@ function lerTextoGerado(saida: string): { headline: string; apoio: string; bloco
 
 const BLOCOS = `Além da headline e do apoio, escreva blocos só quando o pedido traz informação que não cabe nos dois, como num aviso de funcionamento ou numa data comemorativa com dia e lugar. Cada bloco tem um papel: chamada (uma ou duas palavras acima do título, como Comunicado), data (o dia com o dia da semana, como Terça-feira, 08/12), corpo (uma ou duas frases), lista (as unidades ou os itens, separados por vírgula), destaque (a exceção ou o dado que não pode passar batido) e nota (a frase final). A arte inteira cabe em 40 palavras, e todo número sai do pedido. Sem informação extra, blocos é uma lista vazia.
 
-No aviso, fale com o cliente como a equipe fala no balcão: "Atenção, clientes", frases inteiras na primeira pessoa do plural, o dia da semana junto da data, as unidades com a sigla do estado e uma última frase dizendo o que continua funcionando. Dois avisos que o comercial aprovou:
+No aviso, fale com o cliente como a equipe fala no balcão: "Atenção, clientes", frases inteiras na primeira pessoa do plural, o dia da semana junto da data, as unidades com a sigla do estado e, quando o pedido diz o que continua funcionando, uma última frase com isso. Nunca afirme o funcionamento de uma unidade que o pedido não citou. Dois avisos que o comercial aprovou:
 - Comunicado. Atenção, clientes! Excepcionalmente neste sábado, dia 12/12, fecharemos nossas unidades de São Luís e Raposa às 11h.
 - Comunicado. Feriado municipal. Terça-feira, 08/12. Em razão do feriado municipal, no dia 08/12, nossas unidades de Ananindeua/PA, Teresina/PI e São Luís/MA estarão fechadas. Exceção: a expedição da Raposa/MA funcionará normalmente. As demais unidades funcionarão normalmente.`;
 
