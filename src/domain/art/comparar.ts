@@ -63,6 +63,9 @@ const CONCEITO_FIXO: Conceito = {
   cena: "One clear hero element that shows the subject, centred in the lower two thirds, soft directional light from the left, generous negative space above it.",
   tipografia: "Headline in a bold geometric sans, left-aligned in the upper third; support line in a regular weight right below it.",
   rotulos: [],
+  logo: "inferior-direito",
+  paleta: "marca",
+  lugares: [],
 };
 
 /** Um pedido e a âncora que as duas qualidades recebem. Sem âncora, o visual da casa. */

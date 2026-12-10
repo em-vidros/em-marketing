@@ -226,7 +226,7 @@ describe("Biblioteca de imagens", () => {
       emOrdem([1, 2, 3], async (variant) => {
         const path = join(dir, `g${n}-v${variant}.jpg`);
         await Bun.write(path, `jpeg ${n}.${variant}`);
-        const conceito = { resumo: `Conceito ${n}.${variant}`, cena: "scene", tipografia: "type", rotulos: [] };
+        const conceito = { resumo: `Conceito ${n}.${variant}`, cena: "scene", tipografia: "type", rotulos: [], logo: "inferior-direito" as const, paleta: "marca" as const, lugares: [] };
         return { variant, ancora: null, conceito, path, problemas: [] };
       });
     const headline = { headline: "Bisotê feito aqui.", apoio: "", blocos: [] };

@@ -1,10 +1,10 @@
 import { gravarArquivo } from "../../armazem";
 import { openai } from "../../openai";
-import { dirigirArte, rotulosDoPedido, type Conceito, type DirecaoDoPost, type TresConceitos } from "./conceito";
+import { CONCEITO_ANTIGO, dirigirArte, rotulosDoPedido, type Conceito, type DirecaoDoPost, type TresConceitos } from "./conceito";
 import { gerarConferida } from "./conferencia";
 import { generateArt, lerTextoDaArte, type Formato } from "./generate";
 import { aplicarLogo } from "./logo";
-import { palavrasDaArte, promptDaStory, promptDoPost, textosDaArte, textosDaStory } from "./prompt";
+import { palavrasDaArte, promptDaStory, promptDoPost, textosDaArte, textosDaStory, type Paleta } from "./prompt";
 import { validarArte } from "./validate";
 import type { Problema } from "../brand/validate";
 import type { Publico } from "../publico";
@@ -130,8 +130,8 @@ export async function generate3Arts(
       const variant = indice + 1;
       const { conceito, ancora, jpeg, problemas: doTexto } = await pintarVariacao({ ...opts, dirigido, indice }, ia);
       const path = await gravarArquivo("arts", `post${opts.postId}-${opts.formato}-v${variant}-${semente}.jpg`, jpeg, "image/jpeg");
-      // A paleta só se mede no visual da casa: a referência e a direção do usuário trazem as cores delas, muitas vezes de foto.
-      const problemas = [...doTexto, ...(await validarArte(jpeg, opts.formato, { paleta: !ancora && !opts.direcao }))];
+      // A paleta só se mede no visual da casa: a referência, a direção do usuário e a data comemorativa trazem as cores delas.
+      const problemas = [...doTexto, ...(await validarArte(jpeg, opts.formato, { paleta: !ancora && !opts.direcao && conceito.paleta === "marca" }))];
 
       const arte: ArtVariant = { variant, ancora: ancora ? semImagem(ancora) : null, conceito, path, problemas };
       opts.aoFicarPronta?.(arte);
@@ -162,7 +162,8 @@ export const direcaoDoPost = (o: PedidoDeArtes): DirecaoDoPost => ({
  */
 export async function pintarVariacao(o: PedidoDeArtes & { dirigido: Conceito; indice: number }, ia: Pick<IaDaArte, "gerar" | "lerTexto">) {
   const { formato, brief, direcao, referencias, anexos } = o;
-  const conceito: Conceito = { ...o.dirigido, rotulos: rotulosDoPedido(o.dirigido.rotulos, fonteDosRotulos(o)) };
+  const rotulos = rotulosDoPedido(o.dirigido.rotulos, { fonte: fonteDosRotulos(o), lugares: o.dirigido.lugares, textoDaArte: palavrasDaArte(textosDaArte("feed", o, [])).join("\n") });
+  const conceito: Conceito = { ...o.dirigido, rotulos, paleta: paletaDaOcasiao(o.dirigido.paleta, brief) };
   const ancora = referencias.length > 0 ? referencias[o.indice % referencias.length] : undefined;
 
   const prompt = promptDoPost({ formato, brief, texto: o, conceito, ancora: ancora && semImagem(ancora), anexos: anexos.length, direcao });
@@ -171,7 +172,7 @@ export async function pintarVariacao(o: PedidoDeArtes & { dirigido: Conceito; in
   const textos = palavrasDaArte(textosDaArte(formato, o, conceito.rotulos));
   const { gerada, problemas } = await gerarConferida(comLembrete(ia, pedido), ia.lerTexto, textos);
 
-  return { conceito, ancora, prompt, jpeg: await aplicarLogo(gerada, formato), problemas };
+  return { conceito, ancora, prompt, jpeg: await aplicarLogo(gerada, formato, conceito.logo), problemas };
 }
 
 /**
@@ -186,18 +187,24 @@ export async function deriveStory(
   },
   ia: Pick<IaDaArte, "gerar" | "lerTexto"> = IA_DA_OPENAI,
 ): Promise<{ path: string; problemas: Problema[] }> {
-  const textos = textosDaStory(opts, opts.chosen.conceito?.rotulos ?? []);
-  const pedido = { prompt: promptDaStory({ brief: opts.brief, textos }), formato: "stories" as const, base: opts.chosen.path };
-  const { gerada, problemas: doTexto } = await gerarConferida(comLembrete(ia, pedido), ia.lerTexto, palavrasDaArte(textos));
-  const jpeg = await aplicarLogo(gerada, "stories");
-  const path = await gravarArquivo("arts", `post${opts.postId}-stories-derived-${Math.floor(Date.now() / 1000)}.jpg`, jpeg, "image/jpeg");
+  const { rotulos, logo, paleta } = opts.chosen.conceito ?? { rotulos: [], ...CONCEITO_ANTIGO };
+  const textos = textosDaStory(opts, rotulos);
+  const pedido = { prompt: promptDaStory({ brief: opts.brief, textos, logo, paleta }), formato: "stories" as const, base: opts.chosen.path };
 
-  return { path, problemas: [...doTexto, ...(await validarArte(jpeg, "stories", { paleta: !opts.chosen.ancora && !opts.chosen.referencia }))] };
+  const { gerada, problemas: doTexto } = await gerarConferida(comLembrete(ia, pedido), ia.lerTexto, palavrasDaArte(textos));
+  const jpeg = await aplicarLogo(gerada, "stories", logo);
+  const path = await gravarArquivo("arts", `post${opts.postId}-stories-derived-${Math.floor(Date.now() / 1000)}.jpg`, jpeg, "image/jpeg");
+  const medePaleta = !opts.chosen.ancora && !opts.chosen.referencia && paleta === "marca";
+
+  return { path, problemas: [...doTexto, ...(await validarArte(jpeg, "stories", { paleta: medePaleta }))] };
 }
 
 /** O texto de onde um rótulo pode sair: o pedido, o brief, a headline, o apoio e os rótulos do conceito escolhido. */
 const fonteDosRotulos = (o: { brief: Brief; headline: string; apoio?: string; pedido?: string; parecidaCom?: Conceito }) =>
   [o.pedido, o.brief.tema, o.brief.angulo, o.brief.data, o.headline, o.apoio, ...(o.parecidaCom?.rotulos ?? [])].filter(Boolean).join("\n");
+
+/** A paleta da ocasião vale só na data comemorativa (ADR 0004). Em qualquer outro post, a arte fica na família teal. */
+const paletaDaOcasiao = (pedida: Paleta, brief: Brief): Paleta => (brief.ocasiao === "data-comemorativa" ? pedida : "marca");
 
 /** Gera o pedido, e na refação o mesmo pedido com o lembrete da grafia no fim do prompt. */
 const comLembrete =

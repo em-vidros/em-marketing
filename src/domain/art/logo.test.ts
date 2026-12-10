@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import sharp from "sharp";
 import { aplicarLogo } from "./logo";
+import { caixaDoLogo } from "./lugarDoLogo";
+import { promptDoPost } from "./prompt";
 
 const fundo = (cor: string) => sharp({ create: { width: 1080, height: 1350, channels: 3, background: cor } }).jpeg().toBuffer();
 
@@ -40,4 +42,20 @@ test("a versão sai do fundo do canto, não da arte inteira", async () => {
     .toBuffer();
   const arte = await aplicarLogo(metade, "feed");
   expect(Math.max(...(await luz(arte, 1080 - 64 - 190, 1350 - 64 - 158, 190, 158)))).toBeGreaterThan(220);
+});
+
+test("o logo grande do topo entra centrado, abaixo da zona segura no story, no mesmo retângulo que o prompt pede vazio", async () => {
+  const feed = await aplicarLogo(await fundo("#F0EFEA"), "feed", "topo-centro");
+  const caixa = caixaDoLogo("topo-centro", "feed", { largura: 1080, altura: 1350 });
+  expect(caixa).toEqual({ left: 400, top: 64, width: 280, height: 233 });
+  const conceito = { resumo: "", cena: "", tipografia: "", rotulos: [], logo: "topo-centro" as const, paleta: "marca" as const, lugares: [] };
+  const prompt = promptDoPost({ formato: "feed", brief: { pilar: "MARCA", tema: "Feriado" }, texto: { headline: "Feriado", blocos: [] }, conceito, anexos: 0 });
+  expect(prompt).toContain("from x=400 to x=680 and from y=64 to y=297");
+  expect(await agitacao(feed, 400 + 45, 64 + 37)).toBeGreaterThan(20);
+  expect(await agitacao(feed, 1080 - 64 - 190, 1350 - 64 - 158)).toBeLessThan(2);
+
+  const story = await sharp({ create: { width: 1080, height: 1920, channels: 3, background: "#F0EFEA" } }).jpeg().toBuffer();
+  const { top } = caixaDoLogo("topo-centro", "stories", { largura: 1080, altura: 1920 });
+  expect(top).toBe(290);
+  expect(await agitacao(await aplicarLogo(story, "stories", "topo-centro"), 400 + 45, top + 37)).toBeGreaterThan(20);
 });

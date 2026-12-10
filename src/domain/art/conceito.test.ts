@@ -28,7 +28,7 @@ describe("rotulosDoPedido", () => {
       fc.property(
         fonte.chain((texto) => fc.tuple(fc.constant(texto), fc.array(rotuloDa(texto), { maxLength: 6 }))),
         ([texto, rotulos]) => {
-          const ficam = rotulosDoPedido(rotulos, texto);
+          const ficam = rotulosDoPedido(rotulos, { fonte: texto, lugares: [], textoDaArte: "" });
           const naFonte = ` ${palavrasDe(texto).join(" ")} `;
 
           expect(ficam.length).toBeLessThanOrEqual(MAXIMO_DE_ROTULOS);
@@ -43,6 +43,16 @@ describe("rotulosDoPedido", () => {
   });
 
   test("um fato copiado do pedido fica mesmo sem acento ou em caixa alta; um número inventado sai", () => {
-    expect(rotulosDoPedido(["PRONTA ENTREGA", "sao luis", "5x mais forte"], "Box temperado com pronta entrega em São Luís")).toEqual(["PRONTA ENTREGA", "sao luis"]);
+    const fonte = "Box temperado com pronta entrega em São Luís";
+    expect(rotulosDoPedido(["PRONTA ENTREGA", "sao luis", "5x mais forte"], { fonte, lugares: [], textoDaArte: "" })).toEqual(["PRONTA ENTREGA", "sao luis"]);
+  });
+
+  test("o rótulo que só repete o texto da arte sai, e o nome de um lugar real achado na pesquisa entra se não tiver número", () => {
+    const o = {
+      fonte: "12 anos do Grupo EM Vidros, agradecendo a clientes e parceiros",
+      lugares: ["Beira-Rio de Imperatriz", "Ponte de 1970"],
+      textoDaArte: "12 anos de EM Vidros\nAgradecemos a clientes, colaboradores e parceiros.",
+    };
+    expect(rotulosDoPedido(["12 anos", "Clientes", "Beira-Rio", "Ponte de 1970", "Grupo"], o)).toEqual(["Beira-Rio", "Grupo"]);
   });
 });

@@ -5,7 +5,7 @@ import type { generateArt } from "./generate";
 import { REGRA_DO_TEXTO } from "./conferencia";
 import type { Conceito, TresConceitos } from "./conceito";
 import { deriveStory, generate3Arts, type Ancora, type ArtVariant, type Brief, type IaDaArte } from "./pipeline";
-import { POLITICA_DA_MARCA, promptDoPost } from "./prompt";
+import { politicaDaMarca, promptDoPost } from "./prompt";
 
 const brief: Brief = { pilar: "AUTORIDADE", tema: "espessura certa por aplicação", angulo: "box e guarda-corpo", precisaFotoReal: false };
 const conceito = (n: number, rotulos: string[] = []): Conceito => ({
@@ -13,6 +13,9 @@ const conceito = (n: number, rotulos: string[] = []): Conceito => ({
   cena: `scene of concept ${n}`,
   tipografia: `type treatment ${n}`,
   rotulos,
+  logo: "inferior-direito",
+  paleta: "marca",
+  lugares: [],
 });
 const tres = (rotulos: string[][] = [[], [], []]): TresConceitos => [conceito(1, rotulos[0]), conceito(2, rotulos[1]), conceito(3, rotulos[2])];
 const ANCORAS: (Ancora | undefined)[] = [{ origem: "biblioteca", id: "r", arquivo: "r.png", leitura: "Faixa teal sob foto de arquitetura." }, { origem: "pedido", arquivo: "p.png" }, undefined];
@@ -23,7 +26,7 @@ describe("promptDoPost", () => {
       const prompt = promptDoPost({ formato: "feed", brief, texto: { headline: "Vidro certo", apoio: "Espessura por aplicação", blocos: [] }, conceito: conceito(1, ["box", "guarda-corpo"]), ancora, anexos: 1 });
       for (const linha of ['Headline: "Vidro certo"', 'Support line: "Espessura por aplicação"', 'Label: "box"', 'Label: "guarda-corpo"']) expect(prompt).toContain(linha);
       expect(prompt).toContain("No other text anywhere in the image");
-      expect(prompt).toContain(POLITICA_DA_MARCA);
+      expect(prompt).toContain(politicaDaMarca("marca"));
       expect(prompt).toContain("scene of concept 1");
       expect(prompt).toContain("type treatment 1");
     }
@@ -131,6 +134,35 @@ describe("generate3Arts", () => {
     };
     expect(temPaleta(await derivar(daReferencia.artes[0]!))).toBe(false);
     expect(temPaleta(await derivar(daCasa.artes[0]!))).toBe(true);
+  });
+});
+
+describe("paleta da ocasião", () => {
+  async function gerarComPaleta(ocasiao: Brief["ocasiao"]) {
+    const prompts: string[] = [];
+    const vermelha = await sharp({ create: { width: 1080, height: 1350, channels: 3, background: "#D02020" } }).jpeg().toBuffer();
+    const naData = (n: number): Conceito => ({ ...conceito(n), paleta: "ocasiao" });
+    const daOcasiao: TresConceitos = [naData(1), naData(2), naData(3)];
+    const artes = await generate3Arts(
+      { postId: 990_006, brief: { ...brief, ocasiao }, formato: "feed", headline: "Vidro certo", blocos: [], referencias: [], anexos: [] },
+      { dirigir: async () => daOcasiao, gerar: async (p) => (prompts.push(p.prompt), vermelha), lerTexto: async () => ["Vidro certo"] },
+    );
+    for (const a of artes) rmSync(a.path, { force: true });
+    return { artes, prompts };
+  }
+
+  test("o diretor pede a paleta da data, e só a data comemorativa a recebe; o resto volta à família teal e ao gate de paleta", async () => {
+    for (const ocasiao of [undefined, "aviso"] as const) {
+      const { artes, prompts } = await gerarComPaleta(ocasiao);
+      expect(artes.map((a) => a.conceito?.paleta)).toEqual(["marca", "marca", "marca"]);
+      expect(prompts.every((p) => p.includes(politicaDaMarca("marca")))).toBe(true);
+      expect(artes.every((a) => a.problemas.some((p) => p.regra === "§4.1 paleta"))).toBe(true);
+    }
+
+    const { artes, prompts } = await gerarComPaleta("data-comemorativa");
+    expect(artes.map((a) => a.conceito?.paleta)).toEqual(["ocasiao", "ocasiao", "ocasiao"]);
+    expect(prompts.every((p) => p.includes(politicaDaMarca("ocasiao")))).toBe(true);
+    expect(artes.some((a) => a.problemas.some((p) => p.regra === "§4.1 paleta"))).toBe(false);
   });
 });
 

@@ -33,6 +33,9 @@ export const CONCEITOS_FALSOS = [1, 2, 3].map((n) => ({
   cena: `hero element ${n}, lit from the left`,
   tipografia: `headline set ${n}`,
   rotulos: [],
+  logo: "inferior-direito",
+  paleta: "marca",
+  lugares: [],
 }));
 export const LEGENDA_FALSA = "O temperado quebra em grãos.\n\nÉ cinco vezes mais resistente.\nNão corta quem está perto.\n\nPeça o orçamento pelo direct.\n\n#EMVidros #vidrotemperado";
 

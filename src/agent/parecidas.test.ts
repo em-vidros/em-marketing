@@ -10,7 +10,7 @@ import { abrirConversa, criarPost, gravarPost, postDaConversa, transicionar, typ
 const { arquivos } = estudioDeTeste();
 const brief: Brief = { pilar: "AUTORIDADE", tema: "vidro temperado x comum", angulo: "quebra segura", precisaFotoReal: false };
 const headline = { headline: "O temperado quebra em grãos", apoio: "", blocos: [] };
-const conceitoDa = (n: number) => ({ resumo: `Escolhido ${n}`, cena: `chosen scene ${n}`, tipografia: `chosen type ${n}`, rotulos: n === 2 ? ["quebra segura"] : [] });
+const conceitoDa = (n: number) => ({ resumo: `Escolhido ${n}`, cena: `chosen scene ${n}`, tipografia: `chosen type ${n}`, rotulos: n === 2 ? ["quebra segura"] : [], logo: "inferior-direito" as const, paleta: "marca" as const, lugares: [] });
 
 let rede: Awaited<ReturnType<typeof openaiFalsa>> | null = null;
 const geradas: string[] = [];

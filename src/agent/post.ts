@@ -1,5 +1,6 @@
 import { guardarImagens, primeira, utcDe, type ImagemNova } from "../db";
 import { q } from "../v2/banco";
+import { CONCEITO_ANTIGO, type Conceito } from "../domain/art/conceito";
 import type { ArtVariant, Bloco, Brief, VersaoAnterior } from "../domain/art/pipeline";
 import type { Problema } from "../domain/brand/validate";
 
@@ -340,17 +341,31 @@ function lerLinha(row: PostRow): EtapaPost {
  * as seguintes têm só o id em `referencia`. Nenhuma guarda a imagem, então voltam sem `ancora`. O id fica, para a story
  * derivada saber que a arte veio de uma referência e pular o gate de paleta.
  */
-type ArteGravada = Omit<ArtVariant, "referencia"> & { foto?: true; style?: string; referencia?: string | null };
+type ArteGravada = Omit<ArtVariant, "referencia" | "conceito"> & {
+  foto?: true;
+  style?: string;
+  referencia?: string | null;
+  /** Os conceitos de antes do lugar do logo e da paleta não têm esses campos. */
+  conceito?: Omit<Conceito, keyof typeof CONCEITO_ANTIGO> & Partial<Conceito>;
+};
 
 function artesGravadas(arts: string | null): Arte[] {
   const gravadas: ArteGravada[] = arts ? JSON.parse(arts) : [];
   return gravadas.map(arteAtual);
 }
 
-function arteAtual({ foto, style, referencia, ...resto }: ArteGravada): Arte {
+function arteAtual({ foto, style, referencia, conceito, ...resto }: ArteGravada): Arte {
   if (foto || style === "foto-real") return { variant: resto.variant, foto: true, path: resto.path, problemas: resto.problemas };
-  return referencia ? { ...resto, referencia } : resto;
+  const atual = conceito ? { ...resto, conceito: conceitoAtual(conceito) } : resto;
+  return referencia ? { ...atual, referencia } : atual;
 }
+
+const conceitoAtual = ({ logo, paleta, lugares, ...resto }: NonNullable<ArteGravada["conceito"]>): Conceito => ({
+  ...resto,
+  logo: logo ?? CONCEITO_ANTIGO.logo,
+  paleta: paleta ?? CONCEITO_ANTIGO.paleta,
+  lugares: lugares ?? [...CONCEITO_ANTIGO.lugares],
+});
 
 const STATUS: Record<Etapa, string> = {
   brief: "draft",

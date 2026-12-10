@@ -6,7 +6,8 @@ import { Plano, type Formato as FormatoDoEstudio } from "../../v2/camadas";
 import { publicoDoBrief } from "../publico";
 import type { Formato } from "./generate";
 import type { Bloco, Brief, ReferenciaParaGerar } from "./pipeline";
-import { POLITICA_DA_MARCA } from "./prompt";
+import { LUGARES_DO_LOGO } from "./lugarDoLogo";
+import { PALETAS, politicaDaMarca } from "./prompt";
 
 /** GLOSSARY.md, Conceito: a ideia visual de uma variação, decidida antes da imagem. */
 export const Conceito = z.object({
@@ -14,8 +15,14 @@ export const Conceito = z.object({
   cena: z.string().describe("Em inglês: a metáfora, o elemento principal, a composição, a luz, a paleta e os elementos gráficos. Sem o texto da arte."),
   tipografia: z.string().describe("Em inglês: como a headline, a linha de apoio e os rótulos são compostos e onde ficam."),
   rotulos: z.array(z.string()).describe("Até 3 textos de até 3 palavras, cada um copiado do pedido, do brief, da headline ou do apoio."),
+  logo: z.enum(LUGARES_DO_LOGO).describe("Onde o código cola o logo oficial depois. A cena deixa esse lugar vazio."),
+  paleta: z.enum(PALETAS).describe("marca, ou ocasiao só numa data comemorativa: a cena usa as cores da própria data."),
+  lugares: z.array(z.string()).describe("Os nomes dos lugares reais que a cena mostra, como a pesquisa achou. Vazia sem lugar real."),
 });
 export type Conceito = z.infer<typeof Conceito>;
+
+/** Os campos que os conceitos gravados antes do lugar do logo e da paleta não têm. */
+export const CONCEITO_ANTIGO = { logo: "inferior-direito", paleta: "marca", lugares: [] } as const satisfies Pick<Conceito, "logo" | "paleta" | "lugares">;
 
 /** O conceito de uma cena do estúdio: só a imagem, porque o texto entra por código, como camada. */
 export const ConceitoDaCena = Conceito.pick({ resumo: true, cena: true });
@@ -74,7 +81,7 @@ Como pensar um conceito:
 - Nunca escreva clichê de banco de imagem: aperto de mão, lâmpada de ideia, globo, engrenagem, foguete, pessoa sorrindo para a câmera.
 
 Regras da marca, que o modelo de imagem também recebe e que nenhum conceito quebra:
-${POLITICA_DA_MARCA}
+${politicaDaMarca("marca")}
 `.trim();
 
 const DO_POST = `
@@ -159,13 +166,21 @@ function textoParaODiretor({ headline, apoio, blocos }: DirecaoDoPost): string {
 
 /**
  * Os rótulos que podem ir para a arte: até 3, de até 3 palavras, cada um achado no texto de origem sem contar acento,
- * maiúscula e pontuação. O que não passa sai, sem tentar consertar: um rótulo inventado nunca chega ao modelo de imagem.
+ * maiúscula e pontuação, ou no nome de um lugar real da cena quando não tem número. O rótulo cujas palavras já estão
+ * todas no texto da arte sai, porque repete o que a arte diz. O que não passa sai, sem tentar consertar: um rótulo
+ * inventado nunca chega ao modelo de imagem.
  */
-export function rotulosDoPedido(rotulos: readonly string[], fonte: string): string[] {
-  const naFonte = ` ${normalizar(fonte)} `;
+export function rotulosDoPedido(rotulos: readonly string[], o: { fonte: string; lugares: readonly string[]; textoDaArte: string }): string[] {
+  const naFonte = ` ${normalizar(o.fonte)} `;
+  const nosLugares = o.lugares.map((l) => ` ${normalizar(l)} `);
+  const daArte = new Set(normalizar(o.textoDaArte).split(" "));
   const cabem = rotulos.map((r) => r.trim()).filter((r) => {
     const palavras = normalizar(r).split(" ").filter(Boolean);
-    return palavras.length > 0 && palavras.length <= PALAVRAS_POR_ROTULO && naFonte.includes(` ${palavras.join(" ")} `);
+    const trecho = ` ${palavras.join(" ")} `;
+    const temOrigem = naFonte.includes(trecho) || (!/\d/.test(r) && nosLugares.some((l) => l.includes(trecho)));
+    const repete = palavras.every((p) => daArte.has(p));
+
+    return palavras.length > 0 && palavras.length <= PALAVRAS_POR_ROTULO && temOrigem && !repete;
   });
 
   return [...new Set(cabem)].slice(0, MAXIMO_DE_ROTULOS);
