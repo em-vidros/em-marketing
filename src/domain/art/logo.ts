@@ -22,14 +22,17 @@ const SVG = {
   branca: Buffer.from(todaBranca),
 } as const;
 
-/** Selo dos posts reais: teal profundo com cantos arredondados, para a logo branca ler sobre teal médio. */
-const SELO = { cor: "#2F646A", padding: 16, raio: 16 } as const;
+/** Selo dos posts reais: teal profundo com cantos arredondados, para a logo branca ler sobre teal médio. A folga é a área de proteção do §3.3. */
+const SELO = { cor: "#2F646A", padding: 28, raio: 16 } as const;
 
 // Os SVGs da logo e do selo não têm texto. Sem isto, cada `new Resvg` varre as fontes do sistema: 250 a 350 ms no macOS.
 const SEM_FONTES = { loadSystemFonts: false } as const;
 
-const rasterizar = (variante: keyof typeof SVG, largura: number) =>
-  new Resvg(SVG[variante], { fitTo: { mode: "width", value: largura }, font: SEM_FONTES }).render().asPng();
+/** O SVG oficial tem margem transparente em volta da marca: a caixa pedida é a da parte visível, que sai recortada. */
+async function rasterizar(variante: keyof typeof SVG, caixa: { width: number; height: number }): Promise<Buffer> {
+  const inteiro = new Resvg(SVG[variante], { fitTo: { mode: "width", value: Math.ceil(caixa.width / 0.6) }, font: SEM_FONTES }).render().asPng();
+  return sharp(await sharp(inteiro).trim().toBuffer()).resize({ width: caixa.width, height: caixa.height, fit: "fill" }).png().toBuffer();
+}
 
 /** Luminância média de 0 a 1 de um retângulo da arte. A conta é no pixel: `stats()` ignora o `extract()` encadeado. */
 async function luminancia(img: Buffer, area: { left: number; top: number; width: number; height: number }): Promise<number> {
@@ -50,8 +53,8 @@ export async function aplicarLogo(arte: Buffer, formato: "feed" | "stories", lug
   const { left, top, width: largura, height: altura } = caixa;
   const luz = await luminancia(arte, caixa);
   // Fundo claro: colorida. Escuro: toda branca. Meio-tom (teal médio, foto): branca dentro do selo, para não sumir.
-  if (luz >= 0.62) return colar(arte, [{ input: rasterizar("cor", largura), left, top }]);
-  if (luz < 0.35) return colar(arte, [{ input: rasterizar("branca", largura), left, top }]);
+  if (luz >= 0.62) return colar(arte, [{ input: await rasterizar("cor", caixa), left, top }]);
+  if (luz < 0.35) return colar(arte, [{ input: await rasterizar("branca", caixa), left, top }]);
   const { padding, raio, cor } = SELO;
   const w = largura + padding * 2;
   const h = altura + padding * 2;
@@ -61,6 +64,6 @@ export async function aplicarLogo(arte: Buffer, formato: "feed" | "stories", lug
   const seloTop = Math.min(top - padding, height - h - 16);
   return colar(arte, [
     { input: new Resvg(selo, { font: SEM_FONTES }).render().asPng(), left: seloLeft, top: seloTop },
-    { input: rasterizar("branca", largura), left: seloLeft + padding, top: seloTop + padding },
+    { input: await rasterizar("branca", caixa), left: seloLeft + padding, top: seloTop + padding },
   ]);
 }
