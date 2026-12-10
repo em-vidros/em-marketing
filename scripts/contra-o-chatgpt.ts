@@ -29,6 +29,7 @@ import {
   type LinhaDeCusto,
 } from "../src/domain/art/duelo";
 import { generateArt, lerTextoDaArte, type Qualidade } from "../src/domain/art/generate";
+import { emJpeg } from "../src/domain/art/arquivo";
 import { aplicarLogo } from "../src/domain/art/logo";
 import { direcaoDoPost, pintarVariacao, type PedidoDeArtes, type ReferenciaParaGerar } from "../src/domain/art/pipeline";
 import { chaveDe } from "../src/domain/chaves";
@@ -53,6 +54,9 @@ export const ARQUIVOS = {
 };
 
 const NUMEROS = PEDIDOS_DO_DUELO.map((_, i) => numeroDoPedido(i));
+
+/** As artes que a equipe fez no ChatGPT antes do roteiro já trazem o logo que ele desenhou: colar o oficial por cima daria dois. */
+const CHATGPT_COM_LOGO = new Set(["02", "04", "09", "10"]);
 
 const AncoraSalva = z.discriminatedUnion("origem", [
   z.object({ origem: z.literal("biblioteca"), id: z.string(), arquivo: z.string(), leitura: z.string() }),
@@ -277,7 +281,7 @@ async function gerarUm(o: { pasta: string; numero: string; ancoras: AncorasSalva
 
 /**
  * Passo 3. Cada par com a nossa arte e a do ChatGPT em A e B, na ordem que a semente sorteia, e a chave fora da pasta
- * dos pares. A imagem do ChatGPT ganha a mesma largura, a mesma logo e o mesmo JPEG que a nossa, para nada denunciar o lado.
+ * dos pares. A imagem do ChatGPT ganha a mesma largura e o mesmo JPEG que a nossa, e o logo oficial quando veio sem logo.
  */
 export async function montarPares(pasta: string, sementePedida: number | null) {
   const existe = (arquivo: string) => existsSync(join(pasta, arquivo));
@@ -301,7 +305,7 @@ async function escreverPares(pasta: string, nosso: Record<string, Lado>): Promis
 
   const avisos: string[] = [];
   for (const [numero, lado] of Object.entries(nosso)) {
-    const doChatgpt = await comoANossa(join(pasta, ARQUIVOS.chatgpt(numero)));
+    const doChatgpt = await comoANossa(join(pasta, ARQUIVOS.chatgpt(numero)), !CHATGPT_COM_LOGO.has(numero));
     if (doChatgpt.altura !== 1350) avisos.push(`${numero}: a imagem do ChatGPT saiu com 1080x${doChatgpt.altura}, fora do 4:5, e o juiz pode perceber.`);
     await Bun.write(join(temporaria, ARQUIVOS.par(numero, lado)), await Bun.file(join(pasta, ARQUIVOS.nosso(numero))).bytes());
     await Bun.write(join(temporaria, ARQUIVOS.par(numero, lado === "A" ? "B" : "A")), doChatgpt.jpeg);
@@ -313,14 +317,14 @@ async function escreverPares(pasta: string, nosso: Record<string, Lado>): Promis
   return avisos;
 }
 
-async function comoANossa(caminho: string) {
+async function comoANossa(caminho: string, colarLogo: boolean) {
   const redimensionada = await sharp(await Bun.file(caminho).bytes())
     .resize({ width: 1080 })
     .png()
     .toBuffer();
   const { height } = await sharp(redimensionada).metadata();
 
-  return { altura: height, jpeg: await aplicarLogo(redimensionada, "feed") };
+  return { altura: height, jpeg: colarLogo ? await aplicarLogo(redimensionada, "feed") : await emJpeg(sharp(redimensionada)).toBuffer() };
 }
 
 const QUALIDADES_DO_DUELO = ["high", "xhigh"] as const satisfies readonly Qualidade[];
