@@ -5,7 +5,7 @@ import { MODELO_DE_TEXTO } from "../../openai";
 import { Plano, type Formato as FormatoDoEstudio } from "../../v2/camadas";
 import { publicoDoBrief } from "../publico";
 import type { Formato } from "./generate";
-import type { Brief, ReferenciaParaGerar } from "./pipeline";
+import type { Bloco, Brief, ReferenciaParaGerar } from "./pipeline";
 import { POLITICA_DA_MARCA } from "./prompt";
 
 /** GLOSSARY.md, Conceito: a ideia visual de uma variação, decidida antes da imagem. */
@@ -38,6 +38,7 @@ export type DirecaoDeArte =
       formato: Formato;
       headline: string;
       apoio?: string;
+      blocos: readonly Bloco[];
       /** As palavras da pessoa, quando o post nasceu de um pedido em linguagem natural. */
       pedido?: string;
       /** O estilo que a pessoa pediu. Manda sobre o visual das âncoras. */
@@ -135,12 +136,12 @@ export async function dirigirArte(direcao: DirecaoDeArte, cliente: OpenAI): Prom
 export function pedidoAoDiretor(direcao: DirecaoDeArte): string {
   if (direcao.alvo === "cena") return [`Formato: ${direcao.formato}.`, `Pedido: ${direcao.pedido}`, referenciasDoPedido(direcao.ancoras, null)].join("\n\n");
 
-  const { brief, headline, apoio } = direcao;
+  const { brief } = direcao;
   const partes = [
     `Formato: ${direcao.formato === "feed" ? "feed, 4:5 (1080x1350)" : "story, 9:16 (1080x1920)"}.`,
     `Brief: tema "${brief.tema}"${brief.angulo ? `, ângulo "${brief.angulo}"` : ""}${brief.data ? `, data "${brief.data}"` : ""}, pilar ${brief.pilar}, público ${publicoDoBrief(brief)}.`,
     direcao.pedido && `Pedido da pessoa: ${direcao.pedido}`,
-    `Headline: "${headline}"${apoio ? `\nLinha de apoio: "${apoio}"` : ""}`,
+    textoParaODiretor(direcao),
     direcao.direcao && `Direção de arte da pessoa, que manda sobre o visual das referências:\n${direcao.direcao}`,
     referenciasDoPedido(direcao.ancoras, direcao.parecidaCom ? null : 3),
     direcao.anexos > 0 && `A pessoa também mandou ${direcao.anexos} imagem(ns) que o modelo de imagem recebe depois da referência, como assunto ou detalhe. Você não as vê; a cena pode pedir que o assunto delas apareça.`,
@@ -148,6 +149,12 @@ export function pedidoAoDiretor(direcao: DirecaoDeArte): string {
   ];
 
   return partes.filter(Boolean).join("\n\n");
+}
+
+/** O texto da arte inteiro, com o papel de cada parte, para o conceito saber o que a arte já diz. */
+function textoParaODiretor({ headline, apoio, blocos }: DirecaoDoPost): string {
+  const linhas = [`Headline: "${headline}"`, apoio && `Linha de apoio: "${apoio}"`, ...blocos.map((b) => `Bloco ${b.papel}: "${b.texto}"`)];
+  return linhas.filter(Boolean).join("\n");
 }
 
 /**

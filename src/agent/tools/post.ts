@@ -116,9 +116,10 @@ export function toolsDePost(conversaId: string, referencias?: ReferenciasDoTurno
       execute: async () => {
         const r = exigir(await atual(), "headline");
         if (!r.ok) return r;
-        const { headline, apoio, problemas } = await definirHeadline(r.post.brief, r.post.formato);
-        const estado = await aplicar(conversaId, { tipo: "headline", headline: { headline, apoio } });
-        return { ...estado, headline, apoio, problemas, bloqueia: temErro(problemas) };
+        const { problemas, ...texto } = await definirHeadline(r.post.brief, r.post.formato);
+        const estado = await aplicar(conversaId, { tipo: "headline", headline: texto });
+
+        return { ...estado, ...texto, problemas, bloqueia: temErro(problemas) };
       },
     }),
 
@@ -236,6 +237,7 @@ export function toolsDePost(conversaId: string, referencias?: ReferenciasDoTurno
           brief: p.brief,
           headline: p.peca.headline.headline,
           apoio: p.peca.headline.apoio || undefined,
+          blocos: p.peca.headline.blocos,
           chosen: p.peca.arte,
         });
         const estado = await aplicar(conversaId, { tipo: "story", path });

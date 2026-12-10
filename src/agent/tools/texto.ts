@@ -18,7 +18,7 @@ export const toolsDeTexto = {
     ]),
     execute: async (input) => {
       const problemas =
-        input.tipo === "legenda" ? validarLegenda(input.texto, { pilar: input.pilar, publico: input.publico }) : validarTextoDaArte(input.headline, input.apoio);
+        input.tipo === "legenda" ? validarLegenda(input.texto, { pilar: input.pilar, publico: input.publico }) : validarTextoDaArte({ headline: input.headline, apoio: input.apoio, blocos: [] });
       return { problemas, aprovado: !temErro(problemas) };
     },
   }),

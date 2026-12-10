@@ -1,6 +1,8 @@
-import type { Brief } from "../art/pipeline";
+import { z } from "zod";
+import { PAPEIS_DO_BLOCO, type Bloco, type Brief } from "../art/pipeline";
 import { VOZ } from "../brand";
-import { validarLegenda, validarTextoDaArte, temErro, formatarProblemas, type Problema } from "../brand/validate";
+import { validarLegenda, validarTextoDaArte, temErro, formatarProblemas, type FonteDoTexto, type Problema } from "../brand/validate";
+import { linhaDosDiasDaSemana } from "../dias";
 import { MODELO_DE_TEXTO, openai } from "../../openai";
 import { comoExemplos, postsDaMarca } from "../historico";
 import { chamadaDoPublico, publicoDoBrief, quemEOPublico } from "../publico";
@@ -54,36 +56,73 @@ const SYSTEM_TEXTO = () =>
     VOZ(),
   ].join("\n");
 
-/** Headline que vai DENTRO da arte — sempre gerado antes da imagem (PRD §3.3). */
+const TextoGerado = z.object({
+  headline: z.string(),
+  apoio: z.string().nullish(),
+  blocos: z.array(z.object({ papel: z.enum(PAPEIS_DO_BLOCO), texto: z.string() })).nullish(),
+});
+
+/** O JSON que o modelo devolve, ou null quando não é o texto da arte. */
+function lerTextoGerado(saida: string): { headline: string; apoio: string; blocos: Bloco[] } | null {
+  try {
+    const lido = TextoGerado.safeParse(JSON.parse(saida.replace(/```json?|```/g, "").trim()));
+    return lido.success ? { headline: lido.data.headline, apoio: lido.data.apoio ?? "", blocos: lido.data.blocos ?? [] } : null;
+  } catch {
+    return null;
+  }
+}
+
+const BLOCOS = `Além da headline e do apoio, escreva blocos só quando o pedido traz informação que não cabe nos dois, como num aviso de funcionamento ou numa data comemorativa com dia e lugar. Cada bloco tem um papel: chamada (uma ou duas palavras acima do título, como Comunicado), data (o dia com o dia da semana, como Terça-feira, 08/12), corpo (uma ou duas frases), lista (as unidades ou os itens, separados por vírgula), destaque (a exceção ou o dado que não pode passar batido) e nota (a frase final). A arte inteira cabe em 40 palavras, e todo número sai do pedido. Sem informação extra, blocos é uma lista vazia.
+
+No aviso, fale com o cliente como a equipe fala no balcão: "Atenção, clientes", frases inteiras na primeira pessoa do plural, o dia da semana junto da data, as unidades com a sigla do estado e uma última frase dizendo o que continua funcionando. Dois avisos que o comercial aprovou:
+- Comunicado. Atenção, clientes! Excepcionalmente neste sábado, dia 12/12, fecharemos nossas unidades de São Luís e Raposa às 11h.
+- Comunicado. Feriado municipal. Terça-feira, 08/12. Em razão do feriado municipal, no dia 08/12, nossas unidades de Ananindeua/PA, Teresina/PI e São Luís/MA estarão fechadas. Exceção: a expedição da Raposa/MA funcionará normalmente. As demais unidades funcionarão normalmente.`;
+
+/**
+ * Texto da arte (GLOSSARY): a headline, o apoio e os blocos que vão DENTRO da arte, sempre gerados antes da imagem
+ * (PRD §3.3). `pedido` são as palavras da pessoa, fonte dos fatos junto com o brief. `agora` dá o ano das datas sem ano.
+ */
 export async function definirHeadline(
   brief: Brief,
   formato: string,
-): Promise<{ headline: string; apoio: string; problemas: Problema[] }> {
+  pedido?: string,
+  agora = Date.now(),
+): Promise<{ headline: string; apoio: string; blocos: Bloco[]; problemas: Problema[] }> {
   const publico = publicoDoBrief(brief);
+  const fonte = fonteDoTexto(brief, pedido, agora);
+  const diasDaSemana = linhaDosDiasDaSemana(fonte.texto, fonte.ano);
   const { texto, problemas } = await gerarValidando(
     SYSTEM_TEXTO(),
-    `Gere o texto que vai DENTRO da arte, em JSON: {"headline": "...", "apoio": "..."}.
+    `Gere o texto que vai DENTRO da arte, em JSON: {"headline": "...", "apoio": "...", "blocos": [{"papel": "...", "texto": "..."}]}.
 Headline curto e concreto, português impecável, no máximo 8 palavras. Apoio: 1 linha (em stories, vazio).
-A arte não precisa de chamada. Se o apoio levar uma, ela segue o público do brief.
+${BLOCOS}
+A arte não precisa de chamada de venda. Se o apoio levar uma, ela segue o público do brief.
 Emoji é proibido na arte (§11.2). Unidades como "10 mm", "6, 8 e 10 mm". Responda SÓ o JSON.
 ${SO_O_TOM}${await exemplos()}
 
-Brief: ${JSON.stringify({ ...brief, publico })}. Formato: ${formato}.
+Brief: ${JSON.stringify({ ...brief, publico })}. Formato: ${formato}.${pedido ? `\nPedido da pessoa: ${pedido}` : ""}${diasDaSemana ? `\n${diasDaSemana}` : ""}
 ${quemEOPublico(publico)}
 ${chamadaDoPublico(publico)}`,
     (saida) => {
-      try {
-        const { headline, apoio } = JSON.parse(saida.replace(/```json?|```/g, "").trim());
-        return validarTextoDaArte(headline ?? "", apoio ?? "", { publico });
-      } catch {
-        return [{ regra: "formato", severidade: "erro", detalhe: "resposta não é JSON válido." }];
-      }
+      const lido = lerTextoGerado(saida);
+      if (!lido) return [{ regra: "formato", severidade: "erro", detalhe: "resposta não é o JSON do texto da arte." }];
+      return validarTextoDaArte(lido, { publico, fonte });
     },
     "em-vidros-headline",
   );
 
-  const { headline, apoio } = JSON.parse(texto.replace(/```json?|```/g, "").trim());
-  return { headline, apoio: apoio ?? "", problemas };
+  const lido = lerTextoGerado(texto);
+  if (!lido) throw new Error("O modelo não devolveu o texto da arte em JSON.");
+  return { ...lido, problemas };
+}
+
+/** O pedido e os fatos do brief, de onde todo número da arte sai. O ano é o da data do brief, ou o de hoje em São Paulo. */
+function fonteDoTexto(brief: Brief, pedido: string | undefined, agora: number): FonteDoTexto {
+  const [ano, mes, dia] = brief.data?.split("-") ?? [];
+  const dataDoBrief = ano && mes && dia ? `${dia}/${mes}/${ano}` : undefined;
+  const texto = [pedido, brief.tema, brief.angulo, brief.data, dataDoBrief].filter(Boolean).join("\n");
+
+  return { texto, ano: Number(ano) || new Date(agora - 3 * 3_600_000).getUTCFullYear() };
 }
 
 /** Legenda de publicação — SÓ quando o formato inclui Feed (US-4). */

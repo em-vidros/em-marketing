@@ -30,7 +30,7 @@ export function validarRoteiro(r: Roteiro): Problema[] {
     const faixa = segundosPorFuncao[p.funcao];
     if (fora(p.segundos, faixa))
       out.push({ regra: "§14.3 ritmo", severidade: "aviso", detalhe: `plano ${i + 1} (${p.funcao}) tem ${p.segundos} s; a faixa é ${faixa.join(" a ")} s.` });
-    if (p.textoEmTela) out.push(...validarTextoDaArte(p.textoEmTela).map((x) => ({ ...x, detalhe: `plano ${i + 1}: ${x.detalhe}` })));
+    if (p.textoEmTela) out.push(...validarTextoDaArte({ headline: p.textoEmTela, blocos: [] }).map((x) => ({ ...x, detalhe: `plano ${i + 1}: ${x.detalhe}` })));
   });
 
   const total = r.planos.reduce((s, p) => s + p.segundos, 0);

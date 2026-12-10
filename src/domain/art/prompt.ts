@@ -2,7 +2,7 @@ import { tokens } from "../brand";
 import type { Formato as FormatoDoEstudio } from "../../v2/camadas";
 import type { Conceito } from "./conceito";
 import type { Formato } from "./generate";
-import type { Ancora, Brief } from "./pipeline";
+import type { Ancora, Bloco, Brief, TextoDaArte } from "./pipeline";
 
 /**
  * A política de marca de toda imagem que o modelo gera, post ou cena do estúdio. Os posts reais da @emvidros usam vidro 3D,
@@ -19,7 +19,16 @@ HARD CONSTRAINTS (brand policy; violating any of these makes the image unusable)
 `.trim();
 
 /** Uma linha do bloco de texto da arte: o papel dela no prompt e as palavras exatas. */
-export type TextoDaArte = { papel: "Headline" | "Support line" | "Label"; texto: string };
+export type LinhaDaArte = { papel: "Kicker" | "Headline" | "Support line" | "Date" | "Body" | "List" | "Highlight" | "Note" | "Label"; texto: string };
+
+const PAPEL_DO_BLOCO = {
+  chamada: "Kicker",
+  data: "Date",
+  corpo: "Body",
+  lista: "List",
+  destaque: "Highlight",
+  nota: "Note",
+} as const satisfies Record<Bloco["papel"], LinhaDaArte["papel"]>;
 
 /** §6.2: o topo e a base da story ficam cobertos pela interface do Instagram. */
 const { topPx: TOPO, bottomPx: BASE } = tokens.formats.stories.safeZones;
@@ -38,21 +47,27 @@ const VISUAL_DA_CASA =
 /** Fração de cima da cena do estúdio que fica vazia para o título e o apoio. A story tem 250 px de zona segura antes do texto. */
 const TOPO_LIVRE: Record<FormatoDoEstudio, number> = { feed: 35, story: 42 };
 
-/** O texto que o prompt manda pintar, na ordem do prompt. A linha de apoio só entra no feed; os rótulos entram nos dois. */
-export function textosDaArte(formato: Formato, headline: string, apoio: string | undefined, rotulos: readonly string[]): TextoDaArte[] {
-  const comApoio = formato === "feed" && apoio;
+/**
+ * O texto que o prompt manda pintar, na ordem do prompt: a chamada acima do título, a headline, a linha de apoio, os
+ * outros blocos na ordem deles e os rótulos. A linha de apoio só entra no feed; o resto entra nos dois.
+ */
+export function textosDaArte(formato: Formato, texto: TextoDaArte, rotulos: readonly string[]): LinhaDaArte[] {
+  const linha = (b: Bloco): LinhaDaArte => ({ papel: PAPEL_DO_BLOCO[b.papel], texto: b.texto });
+  const comApoio = formato === "feed" && texto.apoio;
   return [
-    { papel: "Headline", texto: headline },
-    ...(comApoio ? [{ papel: "Support line" as const, texto: apoio }] : []),
-    ...rotulos.map((texto) => ({ papel: "Label" as const, texto })),
+    ...texto.blocos.filter((b) => b.papel === "chamada").map(linha),
+    { papel: "Headline", texto: texto.headline },
+    ...(comApoio ? [{ papel: "Support line" as const, texto: comApoio }] : []),
+    ...texto.blocos.filter((b) => b.papel !== "chamada").map(linha),
+    ...rotulos.map((t) => ({ papel: "Label" as const, texto: t })),
   ];
 }
 
-/** A story derivada leva as palavras da arte de feed escolhida, apoio e rótulos inclusive. */
-export const textosDaStory = (headline: string, apoio: string | undefined, rotulos: readonly string[]) => textosDaArte("feed", headline, apoio, rotulos);
+/** A story derivada leva as palavras da arte de feed escolhida, apoio, blocos e rótulos inclusive. */
+export const textosDaStory = (texto: TextoDaArte, rotulos: readonly string[]) => textosDaArte("feed", texto, rotulos);
 
 /** O que a conferência procura na arte pronta: as mesmas palavras do bloco de texto. */
-export const palavrasDaArte = (textos: readonly TextoDaArte[]) => textos.map((t) => t.texto);
+export const palavrasDaArte = (textos: readonly LinhaDaArte[]) => textos.map((t) => t.texto);
 
 /**
  * O prompt de uma variação, na estrutura do guia do gpt-image-2.6: a entrega, cada imagem com o papel dela, a cena do
@@ -61,8 +76,7 @@ export const palavrasDaArte = (textos: readonly TextoDaArte[]) => textos.map((t)
 export function promptDoPost(o: {
   formato: Formato;
   brief: Brief;
-  headline: string;
-  apoio?: string;
+  texto: TextoDaArte;
   conceito: Conceito;
   /** A imagem que manda na linguagem visual. Sem ela, o visual da casa. */
   ancora?: Ancora;
@@ -72,7 +86,7 @@ export function promptDoPost(o: {
   direcao?: string;
 }): string {
   const { formato, brief, conceito } = o;
-  const textos = textosDaArte(formato, o.headline, o.apoio, conceito.rotulos);
+  const textos = textosDaArte(formato, o.texto, conceito.rotulos);
   const partes = [
     `Design a finished ${TELAS[formato].entrega}, for "EM Vidros", a Brazilian flat-glass and aluminium distributor. It must read as a polished piece from a top advertising agency.`,
     `REFERENCE IMAGES\n${papeisDasImagens(o.ancora, o.anexos)}`,
@@ -92,7 +106,7 @@ export function promptDoPost(o: {
  * A story da arte escolhida, numa geração só: o modelo recebe a arte de feed e a recompõe em 9:16, com a mesma cena e o
  * mesmo texto. Sem o pedido explícito de sangrar até a borda, o modelo cola o quadro do feed no meio, com faixas.
  */
-export function promptDaStory(o: { brief: Brief; textos: readonly TextoDaArte[] }): string {
+export function promptDaStory(o: { brief: Brief; textos: readonly LinhaDaArte[] }): string {
   const fim = 1920 - BASE;
   return `Recompose the attached image as its native Instagram Story. The attached image is an approved Instagram feed post (4:5) by "EM Vidros", a Brazilian flat-glass and aluminium distributor. Subject: ${o.brief.tema}${o.brief.angulo ? `, angle: ${o.brief.angulo}` : ""}.
 
@@ -139,7 +153,7 @@ const intervalo = (de: number, ate: number) => (de === ate ? `Image ${de}` : `Im
 const assunto = (brief: Brief) =>
   `${brief.tema}${brief.angulo ? `, angle: ${brief.angulo}` : ""}${brief.data ? ` (date: ${brief.data})` : ""} [content pillar: ${brief.pilar}]`;
 
-function blocoDeTexto(textos: readonly TextoDaArte[], tipografia: string): string {
+function blocoDeTexto(textos: readonly LinhaDaArte[], tipografia: string): string {
   const linhas = textos.map((t) => `${t.papel}: "${t.texto}"`).join("\n");
   return `TEXT IN THE ART (render each item exactly once, verbatim, in Brazilian Portuguese, letter by letter with its accents, no emoji):
 ${linhas}

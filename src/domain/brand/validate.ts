@@ -11,6 +11,8 @@
  * positivo e serve para o humano olhar, não para bloquear.
  */
 
+import type { TextoDaArte } from "../art/pipeline";
+import { diasDaSemanaErrados } from "../dias";
 import { levaAVidracariaParceira, CTA_DA_VIDRACARIA_PARCEIRA, type Publico } from "../publico";
 
 export type Severidade = "erro" | "aviso";
@@ -264,17 +266,33 @@ export function validarLegenda(legenda: string, opts: { pilar?: string; publico?
   return out;
 }
 
-/** Texto que vai DENTRO da arte: §11.2.1 (emoji nunca na arte) + grafia + unidades. */
-export function validarTextoDaArte(headline: string, apoio = "", opts: { publico?: Publico } = {}): Problema[] {
+/** O teto de palavras do texto da arte inteiro: headline, apoio e blocos (GLOSSARY, Texto da arte). */
+export const TETO_DE_PALAVRAS_DA_ARTE = 40;
+
+/** Os fatos de onde o texto da arte sai: o pedido e o brief, e o ano das datas escritas sem ano. */
+export interface FonteDoTexto {
+  texto: string;
+  ano: number;
+}
+
+/**
+ * Texto que vai DENTRO da arte: §11.2.1 (emoji nunca na arte), grafia, unidades e o teto de palavras, em todas as partes.
+ * Com a fonte, também todo número tem de sair dela e todo dia da semana ao lado de uma data tem de ser o daquela data.
+ */
+export function validarTextoDaArte(texto: TextoDaArte, opts: { publico?: Publico; fonte?: FonteDoTexto } = {}): Problema[] {
   const out: Problema[] = [];
-  const todo = `${headline}\n${apoio}`;
+  const todo = [texto.headline, texto.apoio ?? "", ...texto.blocos.map((b) => b.texto)].join("\n");
 
   if (RE_EMOJI.test(todo)) out.push({ regra: "§11.2 emoji", severidade: "erro", detalhe: "emoji na arte. Emoji vive só na legenda." });
   RE_EMOJI.lastIndex = 0;
 
-  const palavras = headline.split(/\s+/).filter(Boolean).length;
+  const palavras = contarPalavras(texto.headline);
   if (palavras > 8)
     out.push({ regra: "§6.4 composição", severidade: "aviso", detalhe: `headline com ${palavras} palavras. Headline longo vira mancha em miniatura.` });
+
+  const total = contarPalavras(todo);
+  if (total > TETO_DE_PALAVRAS_DA_ARTE)
+    out.push({ regra: "§6.4 composição", severidade: "erro", detalhe: `a arte tem ${total} palavras somando todos os textos; o teto é ${TETO_DE_PALAVRAS_DA_ARTE}.` });
 
   for (const { re, porque } of LEXICO_PROIBIDO) {
     const m = todo.match(re);
@@ -285,9 +303,28 @@ export function validarTextoDaArte(headline: string, apoio = "", opts: { publico
     if (m) out.push({ regra: "§5.6 unidades", severidade: "erro", detalhe: `"${m[0]}" — ${certo}.` });
   }
   if (opts.publico) out.push(...ctaDiretoParaQuemNaoCompra(todo, opts.publico));
+  if (opts.fonte) out.push(...problemasDosFatos(todo, opts.fonte));
   out.push(...problemasDeCaixaAlta(todo));
   out.push(...problemasDeGrafia(todo));
   return out;
+}
+
+const contarPalavras = (texto: string) => texto.split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p)).length;
+
+/** Os números como inteiros: "08" e "8" são o mesmo dia. */
+const numerosDe = (texto: string) => new Set([...texto.matchAll(/\d+/g)].map((m) => Number(m[0])));
+
+function problemasDosFatos(todo: string, fonte: FonteDoTexto): Problema[] {
+  const daFonte = numerosDe(fonte.texto);
+  const inventados = [...numerosDe(todo)].filter((n) => !daFonte.has(n));
+  const numeros: Problema[] = inventados.map((n) => ({ regra: "fatos da arte", severidade: "erro", detalhe: `o número ${n} não está no pedido nem no brief. Todo número da arte sai do pedido.` }));
+  const dias: Problema[] = diasDaSemanaErrados(todo, fonte.ano).map((d) => ({
+    regra: "fatos da arte",
+    severidade: "erro",
+    detalhe: `"${d.escrito}" ao lado de ${d.data}, mas ${d.data} cai em ${d.certo}.`,
+  }));
+
+  return [...numeros, ...dias];
 }
 
 export const temErro = (ps: Problema[]) => ps.some((p) => p.severidade === "erro");

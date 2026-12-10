@@ -26,7 +26,7 @@ async function postEscolhido(conversaId: string): Promise<EtapaPost> {
   process.on("exit", () => rmSync(path, { force: true }));
   let p = await criarPost(conversaId, brief, "feed");
   const eventos: Evento[] = [
-    { tipo: "headline", headline: { headline: "Box sob medida", apoio: "" } },
+    { tipo: "headline", headline: { headline: "Box sob medida", apoio: "", blocos: [] } },
     { tipo: "artes", artes: [{ variant: 1, ancora: null, path, problemas: [] }] },
     { tipo: "escolha", variante: 1 },
   ];

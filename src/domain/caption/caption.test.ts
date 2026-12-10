@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { Brief } from "../art/pipeline";
+import type { Bloco, Brief } from "../art/pipeline";
 import { definirHeadline, escreverLegenda } from ".";
 
 const fetchOriginal = globalThis.fetch;
@@ -96,6 +96,20 @@ describe("headline", () => {
     const r = await definirHeadline(brief("arquiteto"), "feed");
     expect(recebido[0]!.input).toContain("Público deste post: arquiteto");
     expect(recebido[0]!.input).toContain("Procure uma vidraçaria parceira EM Vidros.");
+    expect(r.problemas).toEqual([]);
+  });
+
+  test("o modelo recebe o dia da semana de cada data do pedido, calculado no ano do brief, e os blocos voltam na ordem dele", async () => {
+    const blocos: Bloco[] = [
+      { papel: "chamada", texto: "Comunicado" },
+      { papel: "data", texto: "Terça-feira, 08/12" },
+    ];
+    const recebido = modeloFalso(JSON.stringify({ headline: "Feriado municipal", apoio: "", blocos }));
+    const aviso: Brief = { pilar: "MARCA", tema: "Feriado municipal", data: "2026-12-08", precisaFotoReal: false };
+    const r = await definirHeadline(aviso, "feed", "Avise que fechamos em 08/12 e abrimos em 9/12", Date.UTC(2025, 5, 1));
+
+    expect(recebido[0]!.input).toContain("Dias da semana: 08/12/2026 é terça-feira; 09/12/2026 é quarta-feira.");
+    expect(r.blocos).toEqual(blocos);
     expect(r.problemas).toEqual([]);
   });
 

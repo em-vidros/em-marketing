@@ -7,7 +7,7 @@ import { buscarFotos } from "../domain/fotos";
 import { PIXELS_MAXIMOS } from "../v2/arquivos";
 import { montarBrief } from "./brief";
 import type { ReferenciasDoTurno } from "./pedido";
-import { criarPost, gravarPost, transicionar, type Arte, type EtapaPost, type Evento, type Formato } from "./post";
+import { criarPost, gravarPost, transicionar, type Arte, type EtapaPost, type Evento, type Formato, type Headline } from "./post";
 import { fotoPublica } from "./tools/fotos";
 
 const TETO_DA_IMAGEM = 10 * 1024 * 1024;
@@ -77,7 +77,7 @@ export interface ProgressoDoPost {
   postId: number;
   brief: Brief;
   formato: Formato;
-  headline: { headline: string; apoio: string; problemas: Problema[]; bloqueia: boolean } | null;
+  headline: (Headline & { problemas: Problema[]; bloqueia: boolean }) | null;
   artes: ArtePublica[];
   legenda: { texto: string; problemas: Problema[]; bloqueia: boolean } | null;
   fotosCandidatas?: Awaited<ReturnType<typeof fotoPublica>>[];
@@ -164,8 +164,8 @@ export async function* produzirPost(
   const agora = (fase: ProgressoDoPost["fase"]): ProgressoDoPost => ({ ...progresso, fase, artes: [...progresso.artes] });
   yield agora("brief");
 
-  const h = await definirHeadline(brief, formato);
-  post = passo(post, { tipo: "headline", headline: { headline: h.headline, apoio: h.apoio } });
+  const h = await definirHeadline(brief, formato, pedido);
+  post = passo(post, { tipo: "headline", headline: { headline: h.headline, apoio: h.apoio, blocos: h.blocos } });
   await gravarPost(post);
   progresso.headline = { ...h, bloqueia: temErro(h.problemas) };
   yield agora("headline");
@@ -197,6 +197,7 @@ export async function* produzirPost(
       formato: alvo,
       headline: h.headline,
       apoio: h.apoio,
+      blocos: h.blocos,
       pedido,
       direcao: direcao ?? lido.direcao ?? undefined,
       referencias: carregadas.slice(0, 3),

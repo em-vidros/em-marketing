@@ -41,7 +41,7 @@ const chefeQueAgenda = () => {
 const HEADLINE = "O temperado quebra em grãos.";
 
 const PRONTO_PARA_AGENDAR: Evento[] = [
-  { tipo: "headline", headline: { headline: HEADLINE, apoio: "" } },
+  { tipo: "headline", headline: { headline: HEADLINE, apoio: "", blocos: [] } },
   { tipo: "artes", artes: [{ variant: 1, ancora: null, path: "v1.jpg", problemas: [] }] },
   { tipo: "escolha", variante: 1 },
   { tipo: "legenda", legenda: "Legenda." },

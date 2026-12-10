@@ -52,7 +52,7 @@ async function postNaEtapa(...eventos: Evento[]): Promise<{ conversaId: string; 
 }
 
 const ATE_ESCOLHER: Evento[] = [
-  { tipo: "headline", headline: { headline: "Box entregue no Calhau.", apoio: "" } },
+  { tipo: "headline", headline: { headline: "Box entregue no Calhau.", apoio: "", blocos: [] } },
   { tipo: "artes", artes: [arte] },
   { tipo: "escolha", variante: 1 },
 ];

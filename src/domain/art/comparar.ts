@@ -4,7 +4,7 @@ import { usoDaResposta, type Uso } from "../uso";
 import { generateArt, type Formato, type Qualidade } from "./generate";
 import { aplicarLogo } from "./logo";
 import type { Conceito } from "./conceito";
-import type { Brief, ReferenciaParaGerar } from "./pipeline";
+import type { Bloco, Brief, ReferenciaParaGerar } from "./pipeline";
 import { promptDoPost } from "./prompt";
 
 /** As duas qualidades que a equipe decide entre. */
@@ -20,6 +20,7 @@ export interface PedidoDeExemplo {
   brief: Brief;
   headline: string;
   apoio?: string;
+  blocos?: Bloco[];
 }
 
 /** Pedidos fixos, um por tema que a casa publica. O comando usa os primeiros N. */
@@ -121,7 +122,7 @@ export async function compararQualidades(
 ): Promise<ParMedido[]> {
   const pares: ParMedido[] = [];
   for (const [i, { pedido, referencia, formato = "feed" }] of pedidos.entries()) {
-    const prompt = promptDoPost({ formato, brief: pedido.brief, headline: pedido.headline, apoio: pedido.apoio, conceito: CONCEITO_FIXO, ancora: referencia, anexos: 0 });
+    const prompt = promptDoPost({ formato, brief: pedido.brief, texto: { ...pedido, blocos: pedido.blocos ?? [] }, conceito: CONCEITO_FIXO, ancora: referencia, anexos: 0 });
     const referencias = referencia ? [referencia.imagem] : [];
 
     const medidos = {} as Record<QualidadeComparada, Medido>;

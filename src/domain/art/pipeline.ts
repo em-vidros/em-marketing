@@ -25,6 +25,23 @@ export interface Brief {
    * EM Vidros? Se sim, ela exige foto real e não pode ser gerada.
    */
   precisaFotoReal?: boolean;
+  /** GLOSSARY, Aviso e Data comemorativa: a ocasião que muda o molde, a paleta e o logo. Ausente num post comum e nos briefs antigos. */
+  ocasiao?: Ocasiao;
+}
+
+export const OCASIOES = ["aviso", "data-comemorativa"] as const;
+export type Ocasiao = (typeof OCASIOES)[number];
+
+export const PAPEIS_DO_BLOCO = ["chamada", "data", "corpo", "lista", "destaque", "nota"] as const;
+
+/** Um bloco do texto da arte além da headline e do apoio, como a data ou a lista de unidades de um aviso. */
+export type Bloco = { papel: (typeof PAPEIS_DO_BLOCO)[number]; texto: string };
+
+/** GLOSSARY, Texto da arte: as palavras que o modelo pinta, iguais nas três variações. */
+export interface TextoDaArte {
+  headline: string;
+  apoio?: string;
+  blocos: readonly Bloco[];
 }
 
 /**
@@ -71,11 +88,9 @@ export interface IaDaArte {
 const IA_DA_OPENAI: IaDaArte = { dirigir: async (direcao) => dirigirArte(direcao, await openai()), gerar: generateArt, lerTexto: lerTextoDaArte };
 
 /** O pedido de artes de um post: o que o diretor de arte e cada variação recebem. */
-export interface PedidoDeArtes {
+export interface PedidoDeArtes extends TextoDaArte {
   brief: Brief;
   formato: Formato;
-  headline: string;
-  apoio?: string;
   /** As palavras da pessoa, quando o post nasceu de um pedido. São fonte dos rótulos, como o brief. */
   pedido?: string;
   /** Estilo pedido pelo usuário. As 3 variações seguem a direção, cada uma sobre a base da sua referência. */
@@ -133,6 +148,7 @@ export const direcaoDoPost = (o: PedidoDeArtes): DirecaoDoPost => ({
   formato: o.formato,
   headline: o.headline,
   apoio: o.apoio,
+  blocos: o.blocos,
   pedido: o.pedido,
   direcao: o.direcao,
   ancoras: o.referencias,
@@ -145,14 +161,14 @@ export const direcaoDoPost = (o: PedidoDeArtes): DirecaoDoPost => ({
  * o prompt, a conferência da grafia e a logo. Devolve o JPEG final, ainda sem gravar.
  */
 export async function pintarVariacao(o: PedidoDeArtes & { dirigido: Conceito; indice: number }, ia: Pick<IaDaArte, "gerar" | "lerTexto">) {
-  const { formato, brief, headline, apoio, direcao, referencias, anexos } = o;
+  const { formato, brief, direcao, referencias, anexos } = o;
   const conceito: Conceito = { ...o.dirigido, rotulos: rotulosDoPedido(o.dirigido.rotulos, fonteDosRotulos(o)) };
   const ancora = referencias.length > 0 ? referencias[o.indice % referencias.length] : undefined;
 
-  const prompt = promptDoPost({ formato, brief, headline, apoio, conceito, ancora: ancora && semImagem(ancora), anexos: anexos.length, direcao });
+  const prompt = promptDoPost({ formato, brief, texto: o, conceito, ancora: ancora && semImagem(ancora), anexos: anexos.length, direcao });
   // A conferência lê a arte antes do logo: o logo colado não é texto pedido.
   const pedido = { prompt, formato, referencias: [...(ancora ? [ancora.imagem] : []), ...anexos] };
-  const textos = palavrasDaArte(textosDaArte(formato, headline, apoio, conceito.rotulos));
+  const textos = palavrasDaArte(textosDaArte(formato, o, conceito.rotulos));
   const { gerada, problemas } = await gerarConferida(comLembrete(ia, pedido), ia.lerTexto, textos);
 
   return { conceito, ancora, prompt, jpeg: await aplicarLogo(gerada, formato), problemas };
@@ -160,19 +176,17 @@ export async function pintarVariacao(o: PedidoDeArtes & { dirigido: Conceito; in
 
 /**
  * Fluxo "Os dois": a story de verdade da arte escolhida, recomposta em 9:16 a partir dela e conferida como as artes novas,
- * com a headline, o apoio e os rótulos da arte de feed. `ia` só muda nos testes.
+ * com o texto da arte e os rótulos da arte de feed. `ia` só muda nos testes.
  */
 export async function deriveStory(
-  opts: {
+  opts: TextoDaArte & {
     postId: number;
     brief: Brief;
-    headline: string;
-    apoio?: string;
     chosen: ArtVariant;
   },
   ia: Pick<IaDaArte, "gerar" | "lerTexto"> = IA_DA_OPENAI,
 ): Promise<{ path: string; problemas: Problema[] }> {
-  const textos = textosDaStory(opts.headline, opts.apoio, opts.chosen.conceito?.rotulos ?? []);
+  const textos = textosDaStory(opts, opts.chosen.conceito?.rotulos ?? []);
   const pedido = { prompt: promptDaStory({ brief: opts.brief, textos }), formato: "stories" as const, base: opts.chosen.path };
   const { gerada, problemas: doTexto } = await gerarConferida(comLembrete(ia, pedido), ia.lerTexto, palavrasDaArte(textos));
   const jpeg = await aplicarLogo(gerada, "stories");

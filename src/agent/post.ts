@@ -1,6 +1,6 @@
 import { guardarImagens, primeira, utcDe, type ImagemNova } from "../db";
 import { q } from "../v2/banco";
-import type { ArtVariant, Brief, VersaoAnterior } from "../domain/art/pipeline";
+import type { ArtVariant, Bloco, Brief, VersaoAnterior } from "../domain/art/pipeline";
 import type { Problema } from "../domain/brand/validate";
 
 /**
@@ -22,9 +22,11 @@ export interface FotoReal {
 
 export type Arte = ArtVariant | FotoReal;
 
+/** GLOSSARY, Texto da arte. */
 export interface Headline {
   headline: string;
   apoio: string;
+  blocos: Bloco[];
 }
 
 /** A peça escolhida veio da geração (tem headline) ou do banco de fotos reais (§8.2, não tem). */
@@ -317,7 +319,8 @@ function lerLinha(row: PostRow): EtapaPost {
   const base: Base = { postId: row.id, brief: JSON.parse(row.brief) };
   if (!row.formato) return { ...base, etapa: "brief" };
   const formato = row.formato;
-  const headline: Headline | null = row.headline ? JSON.parse(row.headline) : null;
+  // As linhas de antes dos blocos gravaram só a headline e o apoio.
+  const headline: Headline | null = row.headline ? { blocos: [], ...JSON.parse(row.headline) } : null;
   const artes = artesGravadas(row.arts);
   const arte = row.chosen ? artes.find((a) => a.variant === row.chosen) : undefined;
 

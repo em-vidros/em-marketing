@@ -8,7 +8,8 @@ import { referencias } from "./schema";
 
 const estudio = estudioDeTeste();
 const daCasa = () => estudio.banco.select().from(referencias).where(eq(referencias.criadaPor, CRIADA_PELA_CASA));
-const postsNaPasta = readdirSync("brand/referencias-posts", { recursive: true }).filter((n) => String(n).endsWith(".jpg")).length;
+// O molde do aviso mora na mesma pasta, mas fica com o código, fora da Biblioteca.
+const postsNaPasta = readdirSync("brand/referencias-posts", { recursive: true }).filter((n) => String(n).endsWith(".jpg") && !String(n).startsWith("aviso")).length;
 
 afterEach(() => estudio.banco.delete(referencias).where(inArray(referencias.criadaPor, [CRIADA_PELA_CASA, "u-ana"])));
 

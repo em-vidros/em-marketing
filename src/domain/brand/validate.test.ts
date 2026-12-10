@@ -1,5 +1,8 @@
 import { expect, test, describe } from "bun:test";
+import type { Bloco } from "../art/pipeline";
 import { validarLegenda, validarTextoDaArte, temErro } from "./validate";
+
+const arte = (headline: string, apoio?: string) => ({ headline, apoio, blocos: [] });
 
 const regras = (ps: { regra: string }[]) => ps.map((p) => p.regra);
 
@@ -93,7 +96,7 @@ describe("regras pontuais", () => {
   });
 
   test("tagline em minúsculas é erro", () => {
-    expect(validarTextoDaArte("imagine em vidro").some((p) => p.regra === "§2.2 grafia da tagline")).toBe(true);
+    expect(validarTextoDaArte(arte("imagine em vidro")).some((p) => p.regra === "§2.2 grafia da tagline")).toBe(true);
   });
 
   test("caixa alta para ênfase", () => {
@@ -113,13 +116,43 @@ describe("regras pontuais", () => {
 
 describe("texto da arte", () => {
   test("emoji na arte é erro", () => {
-    expect(validarTextoDaArte("Dia do Vidraceiro 🎉").some((p) => p.regra === "§11.2 emoji")).toBe(true);
+    expect(validarTextoDaArte(arte("Dia do Vidraceiro 🎉")).some((p) => p.regra === "§11.2 emoji")).toBe(true);
   });
   test("headline limpo passa", () => {
-    expect(temErro(validarTextoDaArte("18 de maio. Dia do Vidraceiro.", "Quem transforma projeto em obra."))).toBe(false);
+    expect(temErro(validarTextoDaArte(arte("18 de maio. Dia do Vidraceiro.", "Quem transforma projeto em obra.")))).toBe(false);
   });
   test("espessura sem espaço é erro", () => {
-    expect(validarTextoDaArte("Temperado 8mm certificado").some((p) => p.regra === "§5.6 unidades")).toBe(true);
+    expect(validarTextoDaArte(arte("Temperado 8mm certificado")).some((p) => p.regra === "§5.6 unidades")).toBe(true);
+  });
+
+  const AVISO: Bloco[] = [
+    { papel: "chamada", texto: "Comunicado" },
+    { papel: "data", texto: "Terça-feira, 08/12" },
+    { papel: "corpo", texto: "Em razão do feriado municipal, nossas unidades de Ananindeua/PA e Teresina/PI estarão fechadas." },
+    { papel: "nota", texto: "As demais unidades funcionarão normalmente." },
+  ];
+  const fonte = { texto: "Feriado municipal na terça-feira, 08/12: Ananindeua e Teresina fechadas", ano: 2026 };
+  const erros = (blocos: Bloco[]) => validarTextoDaArte({ headline: "Feriado municipal", blocos }, { fonte }).filter((p) => p.severidade === "erro");
+
+  test("o aviso com os fatos do pedido passa", () => {
+    expect(erros(AVISO)).toEqual([]);
+  });
+
+  test("um número que não está no pedido é erro, e 08 e 8 contam como o mesmo", () => {
+    expect(erros([...AVISO, { papel: "destaque", texto: "Voltamos no dia 9" }]).map((p) => p.detalhe)).toEqual([expect.stringContaining("número 9")]);
+    expect(erros([...AVISO, { papel: "destaque", texto: "Fechado no dia 8" }])).toEqual([]);
+  });
+
+  test("um dia da semana ao lado de uma data em que ele não cai é erro", () => {
+    const trocado = AVISO.map((b) => (b.papel === "data" ? { ...b, texto: "Quarta-feira, 08/12" } : b));
+    expect(erros(trocado).map((p) => p.detalhe)).toEqual(['"Quarta-feira" ao lado de 08/12, mas 08/12 cai em terça-feira.']);
+    expect(erros([{ papel: "corpo", texto: "Neste sábado, dia 12/12, fechamos às 11h." }]).length).toBeGreaterThan(0);
+  });
+
+  test("a arte com mais de 40 palavras somando todos os textos é erro", () => {
+    const corpo = (palavras: number): Bloco[] => [{ papel: "corpo", texto: Array.from({ length: palavras }, () => "vidro").join(" ") }];
+    expect(erros(corpo(38))).toEqual([]);
+    expect(erros(corpo(39)).map((p) => p.detalhe)).toEqual(["a arte tem 41 palavras somando todos os textos; o teto é 40."]);
   });
 });
 
@@ -173,8 +206,8 @@ ${cta}
   });
 
   test("o texto da arte acusa a chamada direta para o consumidor", () => {
-    expect(temErro(validarTextoDaArte("Box em 8 mm", "Compre com a gente", { publico: "consumidor" }))).toBe(true);
-    expect(temErro(validarTextoDaArte("Box em 8 mm", "Compre com a gente", { publico: "vidraceiro" }))).toBe(false);
-    expect(temErro(validarTextoDaArte("Box em 8 mm", "", { publico: "consumidor" }))).toBe(false);
+    expect(temErro(validarTextoDaArte(arte("Box em 8 mm", "Compre com a gente"), { publico: "consumidor" }))).toBe(true);
+    expect(temErro(validarTextoDaArte(arte("Box em 8 mm", "Compre com a gente"), { publico: "vidraceiro" }))).toBe(false);
+    expect(temErro(validarTextoDaArte(arte("Box em 8 mm"), { publico: "consumidor" }))).toBe(false);
   });
 });

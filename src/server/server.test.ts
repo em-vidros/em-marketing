@@ -229,7 +229,7 @@ describe("Biblioteca de imagens", () => {
         const conceito = { resumo: `Conceito ${n}.${variant}`, cena: "scene", tipografia: "type", rotulos: [] };
         return { variant, ancora: null, conceito, path, problemas: [] };
       });
-    const headline = { headline: "Bisotê feito aqui.", apoio: "" };
+    const headline = { headline: "Bisotê feito aqui.", apoio: "", blocos: [] };
     const antes = await geracao(1);
     await gravarPost({ etapa: "artes", postId: post.postId, brief, formato: "feed", headline, artes: antes });
     await gravarPost({ etapa: "artes", postId: post.postId, brief, formato: "feed", headline, artes: await geracao(2) });

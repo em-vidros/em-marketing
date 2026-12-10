@@ -26,7 +26,7 @@ const arte = (variant: number): ArtVariant => ({
   problemas: [],
 });
 const foto: FotoReal = { variant: 1, foto: true, path: "foto.jpg", problemas: [] };
-const headline = { headline: "O temperado quebra em grãos.", apoio: "" };
+const headline = { headline: "O temperado quebra em grãos.", apoio: "", blocos: [] };
 
 /** Aplica os eventos em ordem e falha o teste na primeira recusa. */
 function rodar(inicio: EtapaPost, ...eventos: Evento[]): EtapaPost {
@@ -56,7 +56,7 @@ describe("ordem do fluxo", () => {
   });
 
   test("novo headline descarta as artes geradas com o anterior", () => {
-    const p = rodar(comArtes("feed"), { tipo: "headline", headline: { headline: "Outro.", apoio: "" } });
+    const p = rodar(comArtes("feed"), { tipo: "headline", headline: { headline: "Outro.", apoio: "", blocos: [] } });
     expect(p.etapa).toBe("headline");
   });
 
@@ -183,7 +183,7 @@ describe("persistência por conversa", () => {
       { variant: 2, style: "foto-real", path: "f.jpg", problemas: [] },
       { variant: 3, referencia: "id-sem-imagem", path: "v3.jpg", problemas: [] },
     ];
-    await q`UPDATE posts SET headline = ${JSON.stringify(headline)}, arts = ${JSON.stringify(antigas)}, chosen = 2 WHERE id = ${postId}`;
+    await q`UPDATE posts SET headline = ${JSON.stringify({ headline: headline.headline, apoio: "" })}, arts = ${JSON.stringify(antigas)}, chosen = 2 WHERE id = ${postId}`;
     const post = await postDaConversa("t-antigo");
     expect(post).toMatchObject({
       etapa: "escolhida",
@@ -196,11 +196,19 @@ describe("persistência por conversa", () => {
     const vermelha = await sharp({ create: { width: 1080, height: 1920, channels: 3, background: "#D02020" } }).jpeg().toBuffer();
     const paletaNaStory = async (chosen: Arte) => {
       if ("foto" in chosen) throw new Error("a story deriva só de arte gerada");
-      const story = await deriveStory({ postId, brief, headline: headline.headline, chosen }, { gerar: async () => vermelha, lerTexto: async () => [headline.headline] });
+      const story = await deriveStory({ postId, brief, headline: headline.headline, blocos: [], chosen }, { gerar: async () => vermelha, lerTexto: async () => [headline.headline] });
       rmSync(story.path, { force: true });
       return story.problemas.some((p) => p.regra === "§4.1 paleta");
     };
     expect([await paletaNaStory(opcoes[0]!), await paletaNaStory(opcoes[2]!)]).toEqual([true, false]);
+  });
+
+  test("o texto da arte gravado antes dos blocos volta com a lista de blocos vazia", async () => {
+    await abrirConversa("t-sem-blocos", "post");
+    const { postId } = await criarPost("t-sem-blocos", brief, "feed");
+    await q`UPDATE posts SET headline = ${JSON.stringify({ headline: "Vidro certo", apoio: "Espessura por aplicação" })} WHERE id = ${postId}`;
+
+    expect(await postDaConversa("t-sem-blocos")).toMatchObject({ etapa: "headline", headline: { headline: "Vidro certo", apoio: "Espessura por aplicação", blocos: [] } });
   });
 
   test("conversas diferentes têm posts diferentes", async () => {

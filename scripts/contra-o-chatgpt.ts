@@ -236,7 +236,7 @@ async function gerarUm(o: { pasta: string; numero: string; ancoras: AncorasSalva
   const referencias: ReferenciaParaGerar[] = await Promise.all(
     o.ancoras.map(async (a, i) => ({ origem: "biblioteca" as const, ...a, imagem: await Bun.file(join(o.pasta, ARQUIVOS.ancora(o.numero, i))).bytes() })),
   );
-  const pedidoDeArtes: PedidoDeArtes = { brief: pedido.brief, formato: "feed", headline: pedido.headline, apoio: pedido.apoio, referencias, anexos: [] };
+  const pedidoDeArtes: PedidoDeArtes = { brief: pedido.brief, formato: "feed", headline: pedido.headline, apoio: pedido.apoio, blocos: pedido.blocos ?? [], referencias, anexos: [] };
   const antes = custoAcumulado(await lerCustos(o.arquivoDeCustos));
   const inicio = performance.now();
 

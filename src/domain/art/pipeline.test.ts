@@ -20,7 +20,7 @@ const ANCORAS: (Ancora | undefined)[] = [{ origem: "biblioteca", id: "r", arquiv
 describe("promptDoPost", () => {
   test("todo prompt pinta cada texto entre aspas, proíbe outro texto e leva a política da marca, com e sem referência", () => {
     for (const ancora of ANCORAS) {
-      const prompt = promptDoPost({ formato: "feed", brief, headline: "Vidro certo", apoio: "Espessura por aplicação", conceito: conceito(1, ["box", "guarda-corpo"]), ancora, anexos: 1 });
+      const prompt = promptDoPost({ formato: "feed", brief, texto: { headline: "Vidro certo", apoio: "Espessura por aplicação", blocos: [] }, conceito: conceito(1, ["box", "guarda-corpo"]), ancora, anexos: 1 });
       for (const linha of ['Headline: "Vidro certo"', 'Support line: "Espessura por aplicação"', 'Label: "box"', 'Label: "guarda-corpo"']) expect(prompt).toContain(linha);
       expect(prompt).toContain("No other text anywhere in the image");
       expect(prompt).toContain(POLITICA_DA_MARCA);
@@ -30,21 +30,21 @@ describe("promptDoPost", () => {
   });
 
   test("story declara as zonas seguras corretas do §6.2 e o feed não", () => {
-    const story = promptDoPost({ formato: "stories", brief, headline: "H", conceito: conceito(1), anexos: 0 });
+    const story = promptDoPost({ formato: "stories", brief, texto: { headline: "H", blocos: [] }, conceito: conceito(1), anexos: 0 });
     expect(story).toContain("top 250px");
     expect(story).toContain("bottom 340px");
     expect(story).toContain("80px side margins");
-    expect(promptDoPost({ formato: "feed", brief, headline: "H", conceito: conceito(1), anexos: 0 })).not.toContain("340px");
+    expect(promptDoPost({ formato: "feed", brief, texto: { headline: "H", blocos: [] }, conceito: conceito(1), anexos: 0 })).not.toContain("340px");
   });
 
   test("apoio só entra no feed", () => {
-    const comApoio = (formato: "feed" | "stories") => promptDoPost({ formato, brief, headline: "H", apoio: "linha de apoio", conceito: conceito(1), anexos: 0 });
+    const comApoio = (formato: "feed" | "stories") => promptDoPost({ formato, brief, texto: { headline: "H", apoio: "linha de apoio", blocos: [] }, conceito: conceito(1), anexos: 0 });
     expect(comApoio("feed")).toContain("linha de apoio");
     expect(comApoio("stories")).not.toContain("linha de apoio");
   });
 
   test("o estilo que o usuário pediu entra no prompt e manda sobre o visual da referência", () => {
-    const prompt = promptDoPost({ formato: "feed", brief, headline: "H", conceito: conceito(1), ancora: ANCORAS[0], anexos: 0, direcao: "ilustração flat com traço de giz" });
+    const prompt = promptDoPost({ formato: "feed", brief, texto: { headline: "H", blocos: [] }, conceito: conceito(1), ancora: ANCORAS[0], anexos: 0, direcao: "ilustração flat com traço de giz" });
     expect(prompt).toContain("overrides the visual language");
     expect(prompt).toContain("ilustração flat com traço de giz");
   });
@@ -59,7 +59,7 @@ describe("generate3Arts", () => {
     const gerar = async (pedido: Pedido) => (pedidos.push(pedido), cena);
 
     const artes: ArtVariant[] = await generate3Arts(
-      { postId: 990_001, brief, formato: "feed", headline: "Vidro certo", ...opts },
+      { postId: 990_001, brief, formato: "feed", headline: "Vidro certo", blocos: [], ...opts },
       { dirigir: async () => tres(), gerar, lerTexto: async () => ["Vidro certo"] },
     );
     for (const a of artes) rmSync(a.path, { force: true });
@@ -84,7 +84,7 @@ describe("generate3Arts", () => {
     const pedidos: Pedido[] = [];
     const cena = await sharp({ create: { width: 1080, height: 1350, channels: 3, background: "#F0EFEA" } }).jpeg().toBuffer();
     const artes = await generate3Arts(
-      { postId: 990_005, brief, formato: "feed", headline: "Vidro certo", apoio: "Sem erro de grafia", referencias: [], anexos: [] },
+      { postId: 990_005, brief, formato: "feed", headline: "Vidro certo", apoio: "Sem erro de grafia", blocos: [], referencias: [], anexos: [] },
       {
         dirigir: async () => tres([["Box", "5 anos de garantia"], ["guarda-corpo"], []]),
         gerar: async (pedido) => (pedidos.push(pedido), cena),
@@ -125,7 +125,7 @@ describe("generate3Arts", () => {
 
     const story = await sharp({ create: { width: 1080, height: 1920, channels: 3, background: vermelho } }).jpeg().toBuffer();
     const derivar = async (chosen: ArtVariant) => {
-      const derivada = await deriveStory({ postId: 990_002, brief, headline: "Vidro certo", chosen }, { gerar: async () => story, lerTexto: async () => ["Vidro certo"] });
+      const derivada = await deriveStory({ postId: 990_002, brief, headline: "Vidro certo", blocos: [], chosen }, { gerar: async () => story, lerTexto: async () => ["Vidro certo"] });
       rmSync(derivada.path, { force: true });
       return derivada;
     };
@@ -157,7 +157,7 @@ describe("conferência do texto da arte", () => {
       },
       lerTexto: async (jpeg) => lidas.get(jpeg) ?? [],
     };
-    const artes = await generate3Arts({ postId: 990_003, brief, formato: "feed", headline: "Vidro certo", apoio: "Sem erro de grafia", referencias: [], anexos: [] }, ia);
+    const artes = await generate3Arts({ postId: 990_003, brief, formato: "feed", headline: "Vidro certo", apoio: "Sem erro de grafia", blocos: [], referencias: [], anexos: [] }, ia);
     const vermelhas = await Promise.all(artes.map(async (a) => (await sharp(a.path).stats()).channels[0]!.mean > 150 && (await sharp(a.path).stats()).channels[1]!.mean < 150));
     for (const a of artes) rmSync(a.path, { force: true });
     const doTexto = artes.map((a) => a.problemas.filter((p) => p.regra === REGRA_DO_TEXTO).map((p) => p.detalhe));
@@ -192,7 +192,7 @@ describe("conferência do texto da arte", () => {
     const cena = await sharp({ create: { width: 1080, height: 1920, channels: 3, background: "#F0EFEA" } }).jpeg().toBuffer();
     let geradas = 0;
     const chosen: ArtVariant = { variant: 1, ancora: null, path: "base.jpg", problemas: [] };
-    const story = await deriveStory({ postId: 990_004, brief, headline: "Vidro certo", chosen }, {
+    const story = await deriveStory({ postId: 990_004, brief, headline: "Vidro certo", blocos: [], chosen }, {
       gerar: async () => (geradas++, cena),
       lerTexto: async () => {
         throw new Error("visão fora do ar");
@@ -212,7 +212,7 @@ describe("story derivada", () => {
     const pedidos: Pedido[] = [];
     const story = await sharp({ create: { width: 1080, height: 1920, channels: 3, background: "#F0EFEA" } }).jpeg().toBuffer();
     const r = await deriveStory(
-      { postId: 990_003, brief, headline: "Vidro certo", apoio: "Espessura por aplicação", chosen },
+      { postId: 990_003, brief, headline: "Vidro certo", apoio: "Espessura por aplicação", blocos: [], chosen },
       { gerar: async (p) => (pedidos.push(p), story), lerTexto: async () => lidos.shift() ?? [] },
     );
     rmSync(r.path, { force: true });
