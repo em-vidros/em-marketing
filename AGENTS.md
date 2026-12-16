@@ -21,7 +21,12 @@ Estas regras são padrões. Se uma delas atrapalhar a tarefa, diga qual e espere
 - Abra PR só quando o Henrique pedir. Um pedido vira um PR.
 - Título no formato `tipo(escopo): resultado em português simples`, como `fix(biblioteca): a referência subida chega ao modelo de imagem`. Os tipos são `feat`, `fix`, `perf`, `refactor`, `docs`, `test` e `chore`.
 - O corpo diz o problema em uma ou duas frases e depois como foi resolvido.
-- PR que muda tela leva imagens de antes e depois. Mudança de movimento leva um vídeo curto. Suba as imagens no GitHub e deixe-as fora do repositório.
+- PR que muda tela leva uma prova como artifact do PR (aba Artifacts): imagens antes e depois, e um vídeo curto quando há movimento ou tempo.
+  - Se faltar o comando, instale com `gh extension install github/gh-pr-artifact`.
+  - Depois de abrir o PR, monte a prova fora do repositório e rode os comandos de dentro da pasta da prova: referencie cada imagem no markdown (`![Antes](./antes.png)`) e publique com `gh pr-artifact publish <url-do-PR> --name "Prova" --body-file prova.md --attach ./antes.png`, um `--attach` por arquivo. Vídeo entra sozinho num parágrafo (`![Demo](./demo.mp4)`).
+  - HTML autocontido não aceita `--attach`: embuta as imagens no arquivo e publique com `gh pr-artifact publish <url-do-PR> --name "Comparacao" --body-file prova.html`.
+  - Use um nome distinto por prova e tipo, porque o mesmo nome substitui o artifact e o tipo não muda. Publique de novo depois do último push, porque cada versão fica presa ao commit do head. Depois de publicar, edite o corpo do PR para citar o nome do artifact.
+  - Não ponha print nem gif no corpo do PR ou em comentário, nunca commite captura usada só no PR e apague os arquivos temporários. Se o publish falhar, diga o erro no PR e peça ajuda.
 - Plano, pesquisa e rascunho de agente ficam fora do repositório.
 
 ## Código
