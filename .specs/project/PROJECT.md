@@ -5,7 +5,7 @@
 **Fonte de verdade dos requisitos:** `docs/prd.md` (não duplicar aqui).
 **Fonte de verdade da marca:** `brand/BRANDBOOK.md` — normativo, vence o PRD em qualquer divergência. O Anexo A do PRD foi superado em 11/08/2026.
 
-**Stack:** Bun 1.3 + Elysia 1.4.29 · `openai@7.57.0` (`gpt-6-luna` cérebro, `gpt-image-2.6-sunburst` arte) · SQLite (`bun:sqlite`) · Instagram Graph API (Facebook Login, Page token) · Docker + watchtower em srv-linx-01, subdomínio `mkt.emvidros.com.br`.
+**Stack:** Bun 1.5 + Elysia 1.4.29 · `openai@7.57.0` (`gpt-6-luna` cérebro, `gpt-image-2.6-sunburst` arte) · SQLite (`bun:sqlite`) · Instagram Graph API (Facebook Login, Page token) · Docker + watchtower em srv-linx-01, subdomínio `mkt.emvidros.com.br`.
 
 **Restrições rígidas:**
 - Paleta: só `#2F646A` (primária), `#63B5AF` (accent), `#414141` (texto) e as neutras do §4.1. `#00A99D`, `#32A999` e `#2C7A75` estão descontinuados
