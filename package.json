@@ -37,7 +37,7 @@
     "cn": "0.5.2",
     "date-fns": "4.4.0",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.18",
+    "hono": "5.0.0",
     "leafer-ui": "2.3.4",
     "leafer-x-easy-snap": "1.11.0",
     "lucide-react": "1.74.0",
